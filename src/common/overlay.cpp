@@ -256,5 +256,5 @@ RecompFn resolve(CpuContext& c, uint32_t target) {
 
 void install_overlays() {
     modules.clear();
-    ps2::resolve_overlay = resolve;
+    ps2::resolve_missing = resolve;
 }

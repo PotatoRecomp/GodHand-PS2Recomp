@@ -5,7 +5,13 @@
 #include "core/diag.h"
 
 void install_overlays();
+void install_rd9_sound();
 const uint32_t* movie_frame(int& width, int& height);
+
+static void init() {
+    input::UseSinglePlayer();
+    install_rd9_sound();
+}
 
 const app::GameInfo app::kGame = {
     .title = L"God Hand",
@@ -21,7 +27,7 @@ const app::GameInfo app::kGame = {
     },
     .load = app::keys::Load,
     .save = app::keys::Save,
-    .init = input::UseSinglePlayer,
+    .init = init,
     .loaded = install_overlays,
     .window = nullptr,
     .message = app::menu::HandleMessage,
