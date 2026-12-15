@@ -1,14 +1,35 @@
 # God Hand PS2 Recomp
 
+![Status: experimental](https://img.shields.io/badge/status-experimental-orange)
+![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D6)
+![Renderer: Direct3D 12](https://img.shields.io/badge/renderer-Direct3D%2012-555555)
+![Disc: SLUS-21503 (US)](https://img.shields.io/badge/disc-SLUS--21503%20(US)-1f6feb)
+![Progress: Stage 1](https://img.shields.io/badge/progress-Stage%201-yellowgreen)
+
 An experimental Windows x64 port of the US PlayStation 2 release of *God Hand* (`SLUS_215.03`). It uses [PS2-ELFRecomp](https://github.com/PotatoRecomp/PS2-ELFRecomp) to compile the game's executable locally.
 
 **You need your own US disc image and access to the private PotatoRecomp SDK.** This repository contains no ISO, extracted game executable, or precompiled game code.
 
-## What works
+## Status
 
-The Windows build reaches the main menu and Stage 1, “The Beginning”. Testing on Direct3D 12 covered movement, combat, the saloon floor and lighting, and saving to slot 01. The LOAD menu recognized that slot after a restart.
+| Area | Status | Notes |
+|---|---|---|
+| Boot and main menu | ![works](https://img.shields.io/badge/-works-brightgreen) | |
+| Clover intro movie | ![works](https://img.shields.io/badge/-works-brightgreen) | Plays from the disc with its ADX soundtrack. Press Start to skip. |
+| Stage 1, “The Beginning” | ![works](https://img.shields.io/badge/-works-brightgreen) | Movement, combat, saloon floor and lighting |
+| Gamepad and keyboard | ![works](https://img.shields.io/badge/-works-brightgreen) | |
+| Save and load | ![works](https://img.shields.io/badge/-works-brightgreen) | Slot 01 saved and was recognized by LOAD after a restart |
+| Music | ![works](https://img.shields.io/badge/-works-brightgreen) | |
+| Sound effects | ![partial](https://img.shields.io/badge/-partial-yellow) | Most effects play. Some may be missing. |
+| Character voices and dialog | ![partial](https://img.shields.io/badge/-partial-yellow) | Some lines are missing. Under investigation. |
+| Textures in combat | ![partial](https://img.shields.io/badge/-partial-yellow) | Gene, the floor and the HUD can turn white for about a second |
+| 60 FPS mode | ![partial](https://img.shields.io/badge/-partial-yellow) | Opt-in. Combat currently runs at about 40–47 FPS on test hardware. |
+| Stage code (overlay modules) | ![partial](https://img.shields.io/badge/-partial-yellow) | The `qmtc2` crash is fixed but not yet retested on the stage where it occurred |
+| Later stages and full playthrough | ![untested](https://img.shields.io/badge/-untested-lightgrey) | |
+| Vulkan and Direct3D 11 | ![untested](https://img.shields.io/badge/-untested-lightgrey) | Only Direct3D 12 on Intel UHD Graphics has been tested |
+| Other disc regions | ![unsupported](https://img.shields.io/badge/-unsupported-red) | Unsupported |
 
-Gameplay defaults to 30 FPS. The Clover intro plays from the disc with its ADX soundtrack. Press Start to skip it. Later stages and a full playthrough remain unverified. Other disc regions are unsupported.
+Gameplay defaults to 30 FPS.
 
 ## Build on Windows
 
