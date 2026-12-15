@@ -22,3 +22,10 @@ endif()
 
 # target = GAME_EXE in build.bat, elf = GAME_ELF in assets/
 add_elf_image(GodHand SLUS_215.03 game.toml ${GAME_PARTITIONS} game)
+set_source_files_properties(src/game/movie.cpp PROPERTIES INCLUDE_DIRECTORIES "${ffmpeg_SOURCE_DIR}/include")
+foreach(lib avformat avcodec avutil swscale)
+    target_link_libraries(GodHand PRIVATE "${ffmpeg_SOURCE_DIR}/lib/${lib}.lib")
+endforeach()
+file(GLOB AVFORMAT_DLL "${ffmpeg_SOURCE_DIR}/bin/avformat-*.dll")
+add_custom_command(TARGET GodHand POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${AVFORMAT_DLL} $<TARGET_FILE_DIR:GodHand>)

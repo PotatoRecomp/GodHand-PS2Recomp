@@ -1111,6 +1111,10 @@ gh_sync_display = 0x0030caa0
 "sceDread" = 0x003b5520
 
 [[hook]]
+address = 0x0030ad58
+name = "gh_select_frame_rate"
+
+[[hook]]
 address = 0x002b4bc8
 name = "gh_wait_frame_interrupt"
 

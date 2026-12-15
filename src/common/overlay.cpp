@@ -1,6 +1,7 @@
 #include "kernel/runtime.h"
 #include "core/log.h"
 #include "kernel/hle_install.h"
+#include "cpu/ops_vu0.h"
 
 namespace {
 using namespace ps2;
@@ -166,6 +167,7 @@ void execute(CpuContext& c) {
                 case 1: z=fpu::sub_s(x,y); break;
                 case 2: z=fpu::mul_s(x,y); break;
                 case 3: z=fpu::div_s(c,x,y); break;
+                case 4: z=fpu::sqrt_s(c,y); break;
                 case 5: z=fpu::abs_s(x); break;
                 case 6: z=x; break;
                 case 7: z=fpu::neg_s(x); break;
@@ -178,6 +180,32 @@ void execute(CpuContext& c) {
             } else unsupported(c,pc,w);
             break;
         }
+        case 18: {
+            // VU0 macro mode. Covers what the disc's SNR2 modules use.
+            using vu0::ScalarOp;
+            const uint8_t dest = rs & 15, fs = rd, ft = rt, fd = sa;
+            if (rs == 1) { if (rt) c.gpr[rt] = c.vf[rd]; }
+            else if (rs == 5) { if (rd) c.vf[rd] = c.gpr[rt]; }
+            else if (!(rs & 16)) unsupported(c,pc,w);
+            else if (fn <= 0x1b && (fn >> 2) < 7) {
+                static constexpr ScalarOp kBc[] = {ScalarOp::Add, ScalarOp::Sub, ScalarOp::Madd,
+                    ScalarOp::Msub, ScalarOp::Max, ScalarOp::Mini, ScalarOp::Mul};
+                vu0::vscalar(c, kBc[fn >> 2], fd, fs, c.vf[ft].u32[fn & 3], dest);
+            } else switch (fn) {
+            case 0x28: vu0::vadd(c,fd,fs,ft,dest); break;
+            case 0x29: vu0::vmadd(c,fd,fs,ft,dest); break;
+            case 0x2a: vu0::vmul(c,fd,fs,ft,dest); break;
+            case 0x2b: vu0::vmax(c,fd,fs,ft,dest); break;
+            case 0x2c: vu0::vsub(c,fd,fs,ft,dest); break;
+            case 0x2d: vu0::vmsub(c,fd,fs,ft,dest); break;
+            case 0x2f: vu0::vmini(c,fd,fs,ft,dest); break;
+            default: unsupported(c,pc,w);
+            }
+            break;
+        }
+        case 28:
+            if (fn != 0x18) unsupported(c,pc,w);
+            mult1(c,rd,rs,rt); break;
         case 25: write_u64(c,rt,a+imm); break;
         case 26: ldl(c,rt,addr); break;
         case 27: ldr(c,rt,addr); break;

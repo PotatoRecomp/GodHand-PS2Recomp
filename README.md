@@ -8,7 +8,7 @@ An experimental Windows x64 port of the US PlayStation 2 release of *God Hand* (
 
 The Windows build reaches the main menu and Stage 1, “The Beginning”. Testing on Direct3D 12 covered movement, combat, the saloon floor and lighting, and saving to slot 01. The LOAD menu recognized that slot after a restart.
 
-Gameplay targets 30 FPS. Some fights still stutter. Later stages and a full playthrough remain unverified. Other disc regions are unsupported.
+Gameplay defaults to 30 FPS. The Clover intro plays from the disc with its ADX soundtrack. Press Start to skip it. Later stages and a full playthrough remain unverified. Other disc regions are unsupported.
 
 ## Build on Windows
 
@@ -22,7 +22,7 @@ Run these commands in PowerShell. The SDK revision matters: `sdk.patch` contains
 git clone https://github.com/PotatoRecomp/GodHand-PS2Recomp.git
 cd GodHand-PS2Recomp
 git clone https://github.com/PotatoRecomp/PS2-ELFRecomp.git sdk
-git -C sdk switch --detach 4abc58367cfa6ab0332549a3ef1d2a6463efaeae
+git -C sdk switch --detach 620dd80c3b8b435e5132ed651371c909a62f060e
 git -C sdk apply --index ../sdk.patch
 mkdir assets
 ```
@@ -44,6 +44,17 @@ Place one US ISO in `assets/`, for example `assets/GodHand.iso`. Keep it there f
 ```
 
 Choose `Y` when the build finishes, or run `.\out\build\release\GodHand.exe` later. Keep `GodHand.dll` and the other runtime DLLs beside the executable. For a debug build, run `.\build.bat debug`.
+
+## Experimental 60 FPS
+
+Run this in PowerShell from the project root:
+
+```powershell
+$env:PS2_GODHAND_60FPS = '1'
+.\out\build\release\GodHand.exe
+```
+
+Keep the frame cap at 60. This selects the game's half-step animation mode rather than doubling the guest clock. Scripted scenes can still run at 30 FPS. If combat slows down, try 1× resolution or remove the variable with `Remove-Item Env:PS2_GODHAND_60FPS` and relaunch. A 60 FPS target does not guarantee sustained 60 FPS.
 
 ## Controls and saves
 

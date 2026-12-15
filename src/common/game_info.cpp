@@ -2,8 +2,10 @@
 #include "app/keys.h"
 #include "app/menu.h"
 #include "core/input.h"
+#include "core/diag.h"
 
 void install_overlays();
+const uint32_t* movie_frame(int& width, int& height);
 
 const app::GameInfo app::kGame = {
     .title = L"God Hand",
@@ -26,5 +28,6 @@ const app::GameInfo app::kGame = {
     .ui = app::menu::Draw,
     .pad = app::menu::ApplyPad,
     .rumble = nullptr,
-    .pair_display_fields = true,
+    .pair_display_fields = !diag::EnvFlag("PS2_GODHAND_60FPS"),
+    .movie_frame = movie_frame,
 };
