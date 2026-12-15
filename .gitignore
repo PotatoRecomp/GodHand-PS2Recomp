@@ -1,0 +1,12 @@
+assets/
+reference/
+sdk/
+*.iso
+SLUS_215.03
+generated/
+out/
+logs/
+memcards*/
+CrashDumps/
+*.zip
+settings.toml
