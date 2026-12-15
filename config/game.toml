@@ -1119,6 +1119,10 @@ address = 0x002b4bc8
 name = "gh_wait_frame_interrupt"
 
 [[hook]]
+address = 0x00201180
+name = "gh_dvd_check_wait"
+
+[[hook]]
 address = 0x002a0a70
 name = "gh_select_depth_filter"
 
