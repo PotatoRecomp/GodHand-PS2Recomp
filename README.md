@@ -12,6 +12,8 @@ An experimental Windows x64 port of the US PlayStation 2 release of *God Hand* (
 
 ## Status
 
+![Status map: PS2 libraries replaced by this port, and how each PS2 part is handled](docs/status.svg)
+
 | Area | Status | Notes |
 |---|---|---|
 | Boot and main menu | ![works](https://img.shields.io/badge/-works-brightgreen) | |
@@ -21,12 +23,12 @@ An experimental Windows x64 port of the US PlayStation 2 release of *God Hand* (
 | Save and load | ![works](https://img.shields.io/badge/-works-brightgreen) | Slot 01 saved and was recognized by LOAD after a restart |
 | Music | ![works](https://img.shields.io/badge/-works-brightgreen) | |
 | Sound effects | ![partial](https://img.shields.io/badge/-partial-yellow) | Most effects play. Some may be missing. |
-| Character voices and dialog | ![partial](https://img.shields.io/badge/-partial-yellow) | Some lines are missing. Under investigation. |
+| Character voices and dialog | ![works](https://img.shields.io/badge/-works-brightgreen) | |
 | Textures in combat | ![partial](https://img.shields.io/badge/-partial-yellow) | Gene, the floor and the HUD can turn white for about a second |
-| 60 FPS mode | ![partial](https://img.shields.io/badge/-partial-yellow) | Opt-in. Combat currently runs at about 40–47 FPS on test hardware. |
+| 60 FPS mode | ![partial](https://img.shields.io/badge/-partial-yellow) | Opt-in. Combat runs at about 60 FPS on a GeForce MX350 laptop. |
 | Stage code (overlay modules) | ![partial](https://img.shields.io/badge/-partial-yellow) | The `qmtc2` crash is fixed but not yet retested on the stage where it occurred |
 | Later stages and full playthrough | ![untested](https://img.shields.io/badge/-untested-lightgrey) | |
-| Vulkan and Direct3D 11 | ![untested](https://img.shields.io/badge/-untested-lightgrey) | Only Direct3D 12 on Intel UHD Graphics has been tested |
+| Vulkan and Direct3D 11 | ![untested](https://img.shields.io/badge/-untested-lightgrey) | Only Direct3D 12 has been tested, on Intel UHD Graphics and a GeForce MX350 |
 | Other disc regions | ![unsupported](https://img.shields.io/badge/-unsupported-red) | Unsupported |
 
 Gameplay defaults to 30 FPS.
