@@ -10,6 +10,7 @@
 #include "screen_draw.h"
 #include "settings_table.h"
 #include "../fps60/fps60.h"
+#include "../widescreen/hud_layout.h"
 
 #include "app/app.h"
 #include "app/menu.h"
@@ -685,6 +686,7 @@ namespace
         Screen &s = screenOf(N, self);
         if (s.backdrop == 0u)
             s.backdrop = findBackdrop(self);
+        hud::claimOwnScreen(); // laid out for the window: no narrowing, no 4:3 picture
         callGuest(c, kIdTrans, {self});
         g_aspect = std::clamp(windowAspect(), 1.0f, 4.0f);
         const float backdrop = valid(s.backdrop, kEntSize) ? static_cast<float>(*at(s.backdrop + kEntColour + 3u)) / 128.0f : 1.0f;

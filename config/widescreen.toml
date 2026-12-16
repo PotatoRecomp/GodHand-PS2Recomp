@@ -18,14 +18,105 @@ address = 0x00138B10
 name = "gh_ws_model_clip"
 replace = true
 
-# lui at,0x3F66 / ori at,at,0x6666 = 0.9: the font's width.
-[[hook]]
-address = 0x002AF4FC
-name = "gh_ws_font_width"
-replace = true
 
-# lui at,0x3F80 = 1.0: the health gauge's width.
+# Widescreen HUD (src/widescreen/hud_layout.cpp), after Rearmed's hud_layout.cpp.
+
+# Gp_draw_line, after its vertex loop
 [[hook]]
-address = 0x0014300C
-name = "gh_ws_gauge_width"
-replace = true
+address = 0x0015B2F0
+name = "gh_hud_line"
+
+# Gp_draw_poly3
+[[hook]]
+address = 0x0015B668
+name = "gh_hud_poly3"
+
+# Gp_draw_poly4
+[[hook]]
+address = 0x0015BAEC
+name = "gh_hud_poly4"
+
+# Gp_draw_polyFT4
+[[hook]]
+address = 0x0015BFEC
+name = "gh_hud_poly4"
+
+# Gp_draw_polyG4
+[[hook]]
+address = 0x0015CEC0
+name = "gh_hud_poly4"
+
+# func_0015D168 (sprite)
+[[hook]]
+address = 0x0015D3FC
+name = "gh_hud_sprite"
+
+# func_0015D6E8 (sprite)
+[[hook]]
+address = 0x0015D884
+name = "gh_hud_sprite"
+
+# func_0015DB30 (sprite)
+[[hook]]
+address = 0x0015DC5C
+name = "gh_hud_sprite"
+
+# func_002A53A8: text glyphs and button icons in text
+[[hook]]
+address = 0x002A5704
+name = "gh_hud_glyph"
+
+# func_0015C410 (strips), before sw $a3,0x40($sp)
+[[hook]]
+address = 0x0015C780
+name = "gh_hud_strip"
+
+# cIDBase_trans: start of the entry loop
+[[hook]]
+address = 0x002AAD44
+name = "gh_hud_id_begin"
+
+# cIDBase_trans: an entry is about to be drawn
+[[hook]]
+address = 0x002AAE18
+name = "gh_hud_id_entry"
+
+# cIDBase_trans: end
+[[hook]]
+address = 0x002AAEC8
+name = "gh_hud_id_end"
+
+# cCockPlBar trans: start
+[[hook]]
+address = 0x001430EC
+name = "gh_hud_plbar_begin"
+
+# cCockPlBar trans: end
+[[hook]]
+address = 0x00143464
+name = "gh_hud_region_end"
+
+# cCockRader trans: start
+[[hook]]
+address = 0x0014436C
+name = "gh_hud_radar_begin"
+
+# cCockRader trans: end
+[[hook]]
+address = 0x00144A8C
+name = "gh_hud_region_end"
+
+# cCockRoulette trans: start
+[[hook]]
+address = 0x0014632C
+name = "gh_hud_roulette_begin"
+
+# cCockRoulette trans: end
+[[hook]]
+address = 0x00146704
+name = "gh_hud_region_end"
+
+# top of every game frame
+[[hook]]
+address = 0x0030ADF4
+name = "gh_hud_frame"

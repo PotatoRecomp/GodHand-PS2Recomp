@@ -5,6 +5,7 @@
 #include "../fps60/fps60.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
+#include "../widescreen/hud_layout.h"
 
 void install_overlays();
 void install_rd9_sound();
@@ -55,4 +56,5 @@ const app::GameInfo app::kGame = {
     .widescreen_2d = true,
     .pair_fields = pair_fields,
     .movie_frame = movie_frame,
+    .picture_4_3 = hud::picture4_3,
 };
