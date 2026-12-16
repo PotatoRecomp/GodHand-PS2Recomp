@@ -10,7 +10,15 @@
 #include "cpu/ee_context.h"
 #include "cpu/ops_fpu.h"
 
+#if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#else
+// ARM64 (Android): the handlers only move four floats through these two.
+#include <arm_neon.h>
+using __m128 = float32x4_t;
+inline __m128 _mm_load_ps(const float* p) { return vld1q_f32(p); }
+inline void _mm_store_ps(float* p, __m128 v) { vst1q_f32(p, v); }
+#endif
 
 #include <algorithm>
 #include <array>
@@ -255,6 +263,24 @@ void gh_fps60_off(uint8_t* rdram) {
     if (!g_paced) return;
     gh_fps60_frame(rdram, 2);
     g_paced = false;
+}
+
+// 60 FPS off on a host under 60 vblanks a second (a phone): the 30 FPS frame waits two vblanks, so the game ran
+// in slow motion. Held against the wall clock as paced() does: behind by more than half a vblank, the frame keeps
+// the 30 FPS step and waits one vblank. A host at 60 is never behind and keeps the game's own two.
+void gh_fps30_frame(uint8_t* rdram) {
+    using namespace kamite;
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last;
+    static double behind = 0; // ms
+    const auto now = clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+    last = now;
+    behind = ms < 100.0 ? std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0) : 0.0;
+    rateChange(rdram, g_step, 2u);
+    g_step = 2, g_paced = true, g_fps60 = false;
+    game::rate::setK(1u);
+    ram8(rdram, kFrameDivider) = behind > 8.0 ? 1u : 2u; // the wait; gh_fps60_step sets the step back to 2
 }
 
 // After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).

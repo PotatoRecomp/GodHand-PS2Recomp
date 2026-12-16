@@ -34,6 +34,7 @@ extern bool gh_tension_placable;
 
 bool gh_swap_sticks = false;
 
+#ifndef PS2RECOMP_ANDROID
 namespace
 {
     using namespace kamite;
@@ -695,9 +696,23 @@ EE_FUNC(sub_001674C8) { close<kTitle>(ctx, __imp__sub_001674C8); }
 EE_FUNC(sub_00167518) { update<kTitle>(ctx, __imp__sub_00167518); }
 EE_FUNC(sub_00167908) { move<kTitle>(ctx, __imp__sub_00167908); }
 EE_FUNC(sub_001678B8) { draw<kTitle>(ctx, __imp__sub_001678B8); }
+#else
+// Android has no ImGui: the game's own OPTIONS screens; our settings come from settings.toml there.
+EE_FUNC(sub_00166638) { __imp__sub_00166638(ctx); }
+EE_FUNC(sub_00166730) { __imp__sub_00166730(ctx); }
+EE_FUNC(sub_00166780) { __imp__sub_00166780(ctx); }
+EE_FUNC(sub_00166BB8) { __imp__sub_00166BB8(ctx); }
+EE_FUNC(sub_00166B60) { __imp__sub_00166B60(ctx); }
+EE_FUNC(sub_001673D0) { __imp__sub_001673D0(ctx); }
+EE_FUNC(sub_001674C8) { __imp__sub_001674C8(ctx); }
+EE_FUNC(sub_00167518) { __imp__sub_00167518(ctx); }
+EE_FUNC(sub_00167908) { __imp__sub_00167908(ctx); }
+EE_FUNC(sub_001678B8) { __imp__sub_001678B8(ctx); }
+#endif
 
 namespace options_screen
 {
+#ifndef PS2RECOMP_ANDROID
     void window(void *)
     {
         static bool assets = false;
@@ -745,6 +760,7 @@ namespace options_screen
         }
         screen_draw::buildAtlas();
     }
+#endif
 
     void pad(input::Pad &p)
     {

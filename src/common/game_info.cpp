@@ -5,7 +5,9 @@
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
 #include "../options/options_screen.h"
+#ifndef PS2RECOMP_ANDROID
 #include "../options/screen_draw.h"
+#endif
 #include "../widescreen/hud_layout.h"
 
 extern bool gh_tension_placable;
@@ -16,7 +18,9 @@ const uint32_t* movie_frame(int& width, int& height);
 
 // The OPTIONS screen (src/options) under the SDK's menu; Swap Sticks after the menu has had the pad.
 static void ui(double fps, int frame_w, int frame_h, const char* backend) {
+#ifndef PS2RECOMP_ANDROID // ImGui is desktop only
     screen_draw::draw();
+#endif
     app::menu::Draw(fps, frame_w, frame_h, backend);
 }
 
@@ -63,7 +67,9 @@ const app::GameInfo app::kGame = {
     .save = app::keys::Save,
     .init = init,
     .loaded = install_overlays,
+#ifndef PS2RECOMP_ANDROID // the custom OPTIONS screen (ImGui) is desktop only
     .window = options_screen::window,
+#endif
     .message = app::menu::HandleMessage,
     .ui = ui,
     .pad = pad,
@@ -72,4 +78,24 @@ const app::GameInfo app::kGame = {
     .pair_fields = pair_fields,
     .movie_frame = movie_frame,
     .picture_4_3 = hud::picture4_3,
+#ifdef PS2RECOMP_ANDROID
+    // Android's settings menu (Game tab); the same keys as .options, so settings.toml is shared.
+    .toggles = {
+        {"fps60", "60 FPS", "GAME", &gh_fps60_setting, false},
+        {"swap_sticks", "Swap Sticks", "GAME", &gh_swap_sticks, false},
+        {"tension_placable", "Tension is Placable", "GAME", &gh_tension_placable, false},
+        {"menu_stretch", "Menu Stretch", "GAME", &gh_menu_stretch, false},
+        {"cheat_god_mode", "God Mode", "CHEATS", &cheats::kList[0].on, false},
+        {"cheat_invincible", "Invincible", "CHEATS", &cheats::kList[1].on, false},
+        {"cheat_one_hit_kills", "One Hit Kills", "CHEATS", &cheats::kList[2].on, false},
+        {"cheat_enemies_no_death", "Enemies Can't Die", "CHEATS", &cheats::kList[3].on, false},
+        {"cheat_instant_dizzy", "Instant Dizzy", "CHEATS", &cheats::kList[4].on, false},
+        {"cheat_free_god_hand", "Free God Hand", "CHEATS", &cheats::kList[5].on, false},
+        {"cheat_all_reels", "All Roulette Reels", "CHEATS", &cheats::kList[6].on, false},
+        {"cheat_all_techniques", "All Techniques", "CHEATS", &cheats::kList[7].on, false},
+        {"cheat_max_gold", "Max Gold", "CHEATS", &cheats::kList[8].on, false},
+        {"cheat_max_health_tension", "Max Health/Tension", "CHEATS", &cheats::kList[9].on, false},
+        {"cheat_max_combo", "Max Combo", "CHEATS", &cheats::kList[10].on, false},
+    },
+#endif
 };
