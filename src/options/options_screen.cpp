@@ -19,6 +19,7 @@
 #include "cpu/ee_abi.h"
 #include "kernel/runtime.h"
 
+#include <cmath>
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -209,7 +210,7 @@ namespace
         g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 2u)];
         g_values["VSync"] = flag(s.vsync);
         g_values["GraphicsAPI"] = kRenderers[std::min(static_cast<uint32_t>(s.renderer), 2u)];
-        g_values["InternalResolution"] = std::to_string(std::clamp(s.resolution_scale, 1u, 4u));
+        g_values["InternalResolution"] = std::to_string(std::clamp(static_cast<uint32_t>(std::lround(s.resolution_scale)), 1u, 4u));
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
         g_values["FpsCounter"] = flag(*app::menu::FpsCounterFlag());
@@ -255,7 +256,7 @@ namespace
             else if (id == "VSync")
                 s.vsync = on;
             else if (id == "InternalResolution")
-                s.resolution_scale = std::clamp(static_cast<uint32_t>(std::atoi(value.c_str())), 1u, 4u);
+                s.resolution_scale = static_cast<float>(std::clamp(static_cast<uint32_t>(std::atoi(value.c_str())), 1u, 4u));
             else if (id == "FpsCounter")
                 *app::menu::FpsCounterFlag() = on;
             else if (id == "Fps60")
