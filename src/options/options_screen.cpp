@@ -192,7 +192,7 @@ namespace
         g_values["InternalResolution"] = std::to_string(std::clamp(static_cast<uint32_t>(std::lround(s.resolution_scale)), 1u, 4u));
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
-        g_values["FpsCounter"] = flag(*app::menu::FpsCounterFlag());
+        g_values["FpsCounter"] = flag(s.debug_overlay != 0u); // SDK debug overlay: 0 off, 1 minimal, 2 full
         g_values["Fps60"] = flag(gh_fps60_setting);
         g_values["TensionPlacable"] = flag(gh_tension_placable);
         g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
@@ -241,7 +241,7 @@ namespace
             else if (id == "InternalResolution")
                 s.resolution_scale = static_cast<float>(std::clamp(static_cast<uint32_t>(std::atoi(value.c_str())), 1u, 4u));
             else if (id == "FpsCounter")
-                *app::menu::FpsCounterFlag() = on;
+                s.debug_overlay = on ? std::max(s.debug_overlay, 1u) : 0u;
             else if (id == "Fps60")
                 gh_fps60_setting = on;
             else if (id == "TensionPlacable")

@@ -43,7 +43,6 @@ const app::GameInfo app::kGame = {
     .missing = L"Put the God Hand US disc image (.iso) in the assets folder.",
     .images = {{"SLUS_215.03", "GodHand"}},
     .options = {
-        {"fps_counter", app::menu::FpsCounterFlag(), nullptr},
         {"swap_sticks", &gh_swap_sticks, nullptr},
         {"fps60", &gh_fps60_setting, nullptr},
         {"tension_placable", &gh_tension_placable, nullptr},
