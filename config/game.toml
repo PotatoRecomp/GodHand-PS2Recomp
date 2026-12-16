@@ -1,7 +1,7 @@
 # Recompiler input for SLUS_215.03, written by ps2_symbols
 
-# The 60 FPS fixes (tools/fps60_port.py).
-include = ["fps60.toml"]
+# The 60 FPS fixes (tools/fps60_port.py) and the widescreen camera (src/widescreen).
+include = ["fps60.toml", "widescreen.toml"]
 
 [elf]
 path = "assets/SLUS_215.03"

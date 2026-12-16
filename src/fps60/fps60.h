@@ -11,4 +11,9 @@ struct OverlayPatch {
 };
 
 bool gh_fps60_on();
+// GAMEPLAY > 60 FPS (app::GameInfo::options); PS2_GODHAND_60FPS=1 forces it on.
+extern bool gh_fps60_setting;
+bool gh_fps60_wanted();
+// Switched off in play: back to the game's own 30 FPS step, the game's from then on.
+void gh_fps60_off(uint8_t* rdram);
 std::vector<OverlayPatch> gh_fps60_module_patches(const uint8_t* rdram, uint32_t base, uint32_t size);

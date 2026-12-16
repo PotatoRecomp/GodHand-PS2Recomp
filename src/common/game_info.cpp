@@ -2,11 +2,27 @@
 #include "app/keys.h"
 #include "app/menu.h"
 #include "core/input.h"
-#include "core/diag.h"
+#include "../fps60/fps60.h"
+#include "../options/options_screen.h"
+#include "../options/screen_draw.h"
 
 void install_overlays();
 void install_rd9_sound();
 const uint32_t* movie_frame(int& width, int& height);
+
+// The OPTIONS screen (src/options) under the SDK's menu; Swap Sticks after the menu has had the pad.
+static void ui(double fps, int frame_w, int frame_h, const char* backend) {
+    screen_draw::draw();
+    app::menu::Draw(fps, frame_w, frame_h, backend);
+}
+
+static void pad(int port, input::Pad& p) {
+    app::menu::ApplyPad(port, p);
+    options_screen::pad(p);
+}
+
+// 30 FPS shows two fields a frame; 60 FPS one.
+static bool pair_fields() { return !gh_fps60_wanted(); }
 
 static void init() {
     input::UseSinglePlayer();
@@ -24,16 +40,19 @@ const app::GameInfo app::kGame = {
     .images = {{"SLUS_215.03", "GodHand"}},
     .options = {
         {"fps_counter", app::menu::FpsCounterFlag(), nullptr},
+        {"swap_sticks", &gh_swap_sticks, nullptr},
+        {"fps60", &gh_fps60_setting, nullptr},
     },
     .load = app::keys::Load,
     .save = app::keys::Save,
     .init = init,
     .loaded = install_overlays,
-    .window = nullptr,
+    .window = options_screen::window,
     .message = app::menu::HandleMessage,
-    .ui = app::menu::Draw,
-    .pad = app::menu::ApplyPad,
+    .ui = ui,
+    .pad = pad,
     .rumble = nullptr,
-    .pair_display_fields = !diag::EnvFlag("PS2_GODHAND_60FPS"),
+    .widescreen_2d = true,
+    .pair_fields = pair_fields,
     .movie_frame = movie_frame,
 };

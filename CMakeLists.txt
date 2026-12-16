@@ -28,4 +28,6 @@ foreach(lib avformat avcodec avutil swscale)
 endforeach()
 file(GLOB AVFORMAT_DLL "${ffmpeg_SOURCE_DIR}/bin/avformat-*.dll")
 add_custom_command(TARGET GodHand POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${AVFORMAT_DLL} $<TARGET_FILE_DIR:GodHand>)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${AVFORMAT_DLL} $<TARGET_FILE_DIR:GodHand>
+    # the OPTIONS screen's fonts and pictures (src/options)
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/resources $<TARGET_FILE_DIR:GodHand>/resources)

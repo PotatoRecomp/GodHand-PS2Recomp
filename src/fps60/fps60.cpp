@@ -4,6 +4,7 @@
 // countdown notes of kamite/game/countdown_notes.cpp) and switches them on with the 60 FPS mode.
 #include "fps60.h"
 
+#include "core/diag.h"
 #include "core/log.h"
 #include "cpu/ee_abi.h"
 #include "cpu/ee_context.h"
@@ -242,6 +243,18 @@ void gh_fps60_frame(uint8_t* rdram, uint8_t want) {
     game::rate::setK(g_fps60 ? 2u : 1u);
     if (g_fps60) seqFrameStart(rdram);
     ram8(rdram, kFrameDivider) = want; // the wait (0x30adbc): one vblank but in a cutscene
+}
+
+bool gh_fps60_setting = false;
+bool gh_fps60_wanted() {
+    static const bool forced = diag::EnvFlag("PS2_GODHAND_60FPS");
+    return forced || gh_fps60_setting;
+}
+
+void gh_fps60_off(uint8_t* rdram) {
+    if (!g_paced) return;
+    gh_fps60_frame(rdram, 2);
+    g_paced = false;
 }
 
 // After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).

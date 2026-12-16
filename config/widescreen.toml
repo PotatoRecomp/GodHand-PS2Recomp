@@ -1,0 +1,31 @@
+# Widescreen 3D (src/widescreen/widescreen.cpp), after God Hand: Rearmed (GPL-3).
+
+# lui at,0x3F6E / ori at,at,0xEEEF = 0.9333: the camera's horizontal view.
+[[hook]]
+address = 0x0030B8F4
+name = "gh_ws_camera_width"
+replace = true
+
+# lwc1 $f4,0x6B88(v0) in classFADE's draw: the fade reads the camera width at 0x586B88.
+[[hook]]
+address = 0x0015CB44
+name = "gh_ws_fade_scale"
+replace = true
+
+# swc1 $f24,0xD4(s4) in cCamera_update: the models' clip test height.
+[[hook]]
+address = 0x00138B10
+name = "gh_ws_model_clip"
+replace = true
+
+# lui at,0x3F66 / ori at,at,0x6666 = 0.9: the font's width.
+[[hook]]
+address = 0x002AF4FC
+name = "gh_ws_font_width"
+replace = true
+
+# lui at,0x3F80 = 1.0: the health gauge's width.
+[[hook]]
+address = 0x0014300C
+name = "gh_ws_gauge_width"
+replace = true

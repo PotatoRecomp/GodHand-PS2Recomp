@@ -1,12 +1,11 @@
-#include "core/diag.h"
 #include "cpu/ee_abi.h"
 #include "cpu/ee_ops.h"
+#include "../fps60/fps60.h"
 
 void gh_fps60_frame(uint8_t* rdram, uint8_t divider); // src/fps60/fps60.cpp
 
 EE_MID_HOOK(gh_select_frame_rate) {
-    static const bool enabled = diag::EnvFlag("PS2_GODHAND_60FPS");
-    if (!enabled) return;
+    if (!gh_fps60_wanted()) return gh_fps60_off(ctx.rdram);
 
     // Mode changes restore two fields per frame. Select one before the wait
     // so 0x30aee8 and moveMotion (0x157c7c) both use the game's half step.
