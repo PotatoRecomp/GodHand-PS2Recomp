@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "kernel/hle_install.h"
 #include "cpu/ops_vu0.h"
+#include "../fps60/fps60.h"
 
 namespace {
 using namespace ps2;
@@ -11,8 +12,10 @@ using namespace ps2;
 struct Module {
     uint32_t base, end;
     std::unordered_map<uint32_t, RecompFn> services;
+    std::vector<OverlayPatch> fps60;
 };
 std::vector<Module> modules;
+std::unordered_map<uint32_t, OverlayPatch> fps60_patches; // the loaded modules', by pc
 
 bool load_module(CpuContext& c, uint32_t base) {
     if (base > mem::kRdramSize - 64 || mem::read32(c,base) != 0x32524e53) return false;
@@ -37,6 +40,10 @@ bool load_module(CpuContext& c, uint32_t base) {
         if (auto handler = hle::lookup_standard_hle({text,size_t(stop-text)}))
             image.services.emplace(base+addr,handler);
     }
+    image.fps60 = gh_fps60_module_patches(c.rdram, base, end);
+    fps60_patches.clear();
+    for (const auto& m : modules)
+        for (const auto& p : m.fps60) fps60_patches.emplace(p.pc, p);
     LOGD("SNR2: base=%08x end=%08x services=%zu",base,image.end,image.services.size());
     return true;
 }
@@ -79,7 +86,14 @@ void execute(CpuContext& c) {
                 continue;
             }
         }
-        const uint32_t w = mem::read32(c, pc);
+        uint32_t w = mem::read32(c, pc);
+        bool skip = false;
+        if (!fps60_patches.empty() && gh_fps60_on())
+            if (const auto p = fps60_patches.find(pc); p != fps60_patches.end()) {
+                if (p->second.hook) p->second.hook(c);
+                if (p->second.replace) skip = p->second.replace(c);
+                if (p->second.alt) w = p->second.alt;
+            }
         const unsigned op = w >> 26, rs = w >> 21 & 31, rt = w >> 16 & 31;
         const unsigned rd = w >> 11 & 31, sa = w >> 6 & 31, fn = w & 63;
         const int32_t imm = int16_t(w);
@@ -93,7 +107,7 @@ void execute(CpuContext& c) {
             else if (likely) { next += 4; after += 4; }
         };
         using namespace ops;
-        switch (op) {
+        if (!skip) switch (op) {
         case 0:
             switch (fn) {
             case 0: write_s32(c,rd,uint32_t(b) << sa); break;

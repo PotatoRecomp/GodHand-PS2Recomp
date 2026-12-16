@@ -1,5 +1,8 @@
 # Recompiler input for SLUS_215.03, written by ps2_symbols
 
+# The 60 FPS fixes (tools/fps60_port.py).
+include = ["fps60.toml"]
+
 [elf]
 path = "assets/SLUS_215.03"
 entry = 0x00100008
@@ -1113,6 +1116,10 @@ gh_sync_display = 0x0030caa0
 [[hook]]
 address = 0x0030ad58
 name = "gh_select_frame_rate"
+
+[[hook]]
+address = 0x0030aed8
+name = "gh_fps60_step"
 
 [[hook]]
 address = 0x002b4bc8

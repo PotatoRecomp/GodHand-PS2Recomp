@@ -1,0 +1,250 @@
+// The 60 FPS fixes of God Hand: Rearmed (GPL-3, https://github.com/Chizuui/God-Hand-Rearmed), ported to this
+// runtime. body.inc / hooks.inc / config/fps60.toml come from tools/fps60_port.py; this file supplies what they
+// need from Rearmed's runtime (its context accessors, the frame-rate grid of kamite/game/frame_rate.cpp and the
+// countdown notes of kamite/game/countdown_notes.cpp) and switches them on with the 60 FPS mode.
+#include "fps60.h"
+
+#include "core/log.h"
+#include "cpu/ee_abi.h"
+#include "cpu/ee_context.h"
+#include "cpu/ops_fpu.h"
+
+#include <immintrin.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+#include <unordered_map>
+
+using R5900Context = ps2::CpuContext;
+class PS2Runtime;
+
+constexpr uint32_t PS2_RDRAM_SIZE = 0x2000000u;
+constexpr uint32_t PS2_RAM_MASK = PS2_RDRAM_SIZE - 1u;
+
+inline uint32_t GPR_U32(const R5900Context* c, int n) { return n ? c->gpr[n].u32[0] : 0u; }
+inline int32_t GPR_S32(const R5900Context* c, int n) { return n ? c->gpr[n].s32[0] : 0; }
+inline void SET_GPR_S32(R5900Context* c, int n, int32_t v) { if (n) c->gpr[n].s64[0] = v; }
+inline void SET_GPR_U32(R5900Context* c, int n, uint32_t v) { SET_GPR_S32(c, n, static_cast<int32_t>(v)); }
+inline int32_t FPU_CVT_W_S(float f) { return static_cast<int32_t>(ps2::fpu::cvt_w_s(std::bit_cast<uint32_t>(f))); }
+inline float FPU_MUL_S(float a, float b) {
+    return std::bit_cast<float>(ps2::fpu::mul_s(std::bit_cast<uint32_t>(a), std::bit_cast<uint32_t>(b)));
+}
+
+// Rearmed's ctx->f[n] and ctx->vu0_vf[n] are floats / __m128; ours are bits, so the handlers go through these.
+struct FprRef {
+    uint32_t& bits;
+    operator float() const { return std::bit_cast<float>(bits); }
+    FprRef& operator=(float v) { bits = std::bit_cast<uint32_t>(v); return *this; }
+    FprRef& operator=(const FprRef& o) { bits = o.bits; return *this; }
+    FprRef& operator+=(float v) { return *this = float(*this) + v; }
+    FprRef& operator-=(float v) { return *this = float(*this) - v; }
+    FprRef& operator*=(float v) { return *this = float(*this) * v; }
+};
+struct VfRef {
+    ps2::R128& r;
+    operator __m128() const { return _mm_load_ps(r.f32); }
+    VfRef& operator=(__m128 v) { _mm_store_ps(r.f32, v); return *this; }
+};
+#define FPR(ctx, n) FprRef{(ctx)->fpr[n]}
+#define VF(ctx, n) VfRef{(ctx)->vf[n]}
+
+namespace kamite::game {
+namespace GameWork {
+    constexpr uint32_t address(uint32_t offset) { return 0x7474A0u + offset; }
+    constexpr uint32_t kTrg = 0x1A0u, kFrameCount = 0x210u, kVblankDivider = 0x569u, kPlayerObj = 0x5F4u;
+}
+
+// kamite/game/frame_rate.cpp: k updates per 30 FPS frame, on a grid laid from the game's frame counter.
+namespace rate {
+    namespace {
+        uint32_t g_k = 1u, g_frame30Base = 0, g_counterBase = 0;
+        uint32_t counter(const uint8_t* rdram) {
+            uint32_t v;
+            std::memcpy(&v, rdram + GameWork::address(GameWork::kFrameCount), 4);
+            return v;
+        }
+        uint32_t gridK() { return g_k > 1u ? g_k : 2u; }
+        uint32_t gridStep(uint32_t value) { return (value - g_counterBase) % gridK(); }
+        uint32_t g_enemyRateAt = ~0u;
+        float g_enemyRate = 0.5f;
+        float g_effectSlowRate = 0.5f;
+    }
+    uint32_t k() { return g_k; }
+    void setK(uint32_t updates) { g_k = std::max(updates, 1u); }
+    float updates() { return static_cast<float>(g_k); }
+    float perUpdate() { return 1.0f / updates(); }
+    float root(float f) { return g_k == 1u || f <= 0.0f ? f : g_k == 2u ? std::sqrt(f) : std::pow(f, 1.0f / updates()); }
+    float arcTerm() { const float n = updates(); return (n - 1.0f) / (2.0f * n * n); }
+    float rateArcTerm(float g, float r) { const float t = r * updates(); return -(g * (t * t) * arcTerm()); }
+    int32_t splitPart(int32_t step, uint32_t sub, uint32_t n) {
+        if (n < 2u) return step;
+        const int64_t a = int64_t(step) * (n - sub), b = int64_t(step) * (n - sub - 1u);
+        return static_cast<int32_t>(a / int64_t(n) - b / int64_t(n));
+    }
+    int32_t splitPart(int32_t step, uint32_t sub) { return splitPart(step, sub, std::max(2u, k())); }
+    uint32_t subStepAt(uint32_t value) { return g_k > 1u ? gridStep(value) : 0u; }
+    uint32_t subStep(const uint8_t* rdram) { return subStepAt(counter(rdram)); }
+    bool oddHalf(const uint8_t* rdram) { return gridStep(counter(rdram)) != 0u; }
+    uint32_t frame30(const uint8_t* rdram) { return g_frame30Base + (counter(rdram) - g_counterBase) / gridK(); }
+    bool earlierThisFrame(uint32_t at, uint32_t value) { const uint32_t ago = value - at; return ago && ago <= subStepAt(value); }
+    bool enemyRateHeld(bool tick, uint32_t counter, float& rate) {
+        if (tick || !earlierThisFrame(g_enemyRateAt, counter)) return false;
+        rate = g_enemyRate;
+        return true;
+    }
+    void enemyRateTick(bool tick, uint32_t counter, float rate) { if (tick) g_enemyRate = rate, g_enemyRateAt = counter; }
+    void setEffectSlowRate(float rate) { g_effectSlowRate = std::min(rate, perUpdate()); }
+    void restartGrid(const uint8_t* rdram) { g_frame30Base = g_counterBase = counter(rdram) + 1u; }
+
+    // kamite/game/countdown_notes.cpp: a countdown that reached 1 on the tick is not taken to 0 a second time.
+    namespace countdown {
+        namespace {
+            struct Notes { uint32_t frame = ~0u, count = 0, addr[128] = {}; } g_notes;
+            void note(uint32_t addr, uint32_t at) {
+                if (g_notes.frame != at) g_notes.frame = at, g_notes.count = 0;
+                if (std::find(g_notes.addr, g_notes.addr + g_notes.count, addr) == g_notes.addr + g_notes.count && g_notes.count < 128u)
+                    g_notes.addr[g_notes.count++] = addr;
+            }
+            bool noted(uint32_t addr, uint32_t at) {
+                return earlierThisFrame(g_notes.frame, at) && std::find(g_notes.addr, g_notes.addr + g_notes.count, addr) != g_notes.addr + g_notes.count;
+            }
+        }
+        uint32_t load(uint32_t value, uint32_t addr, uint32_t at, bool held, bool doNote) {
+            if (!held) {
+                if (value == 1u && doNote) note(addr, at);
+                return value;
+            }
+            return value != 0u || noted(addr, at) ? value + 1u : value;
+        }
+        int32_t guard(int32_t value, int32_t threshold, uint32_t addr, uint32_t at, bool held, bool doNote) {
+            if (!held) {
+                if (value == threshold && doNote) note(addr, at);
+            } else if (value == threshold - 1 && noted(addr, at)) {
+                value = threshold;
+            }
+            return value;
+        }
+    }
+    namespace toggle {
+        namespace { struct Notes { uint32_t frame = ~0u, count = 0, addr[16] = {}, value[16] = {}; } g_notes; }
+        uint32_t load(uint32_t value, uint32_t addr, uint32_t at, bool held, bool note) {
+            if (!held) {
+                if (g_notes.frame + k() == at)
+                    for (uint32_t i = 0; i < g_notes.count; ++i)
+                        if (g_notes.addr[i] == addr) return g_notes.value[i];
+                return value;
+            }
+            if (!note) return 0u;
+            if (const uint32_t tick = at - subStepAt(at); g_notes.frame != tick) g_notes.frame = tick, g_notes.count = 0;
+            if (std::find(g_notes.addr, g_notes.addr + g_notes.count, addr) == g_notes.addr + g_notes.count && g_notes.count < 16u) {
+                g_notes.addr[g_notes.count] = addr;
+                g_notes.value[g_notes.count++] = value;
+            }
+            return 0u;
+        }
+    }
+}
+}
+
+namespace kamite {
+namespace {
+#include "body.inc"
+
+}
+
+#define FPS60_HOOK(name, ...) \
+    EE_MID_HOOK(name) { if (g_fps60) __VA_ARGS__(ctx.rdram, &ctx, nullptr); }
+#define FPS60_HOOK_R(name, ...) \
+    EE_MID_HOOK_BOOL(name##_r) { if (g_fps60) __VA_ARGS__(ctx.rdram, &ctx, nullptr); return g_fps60; }
+// A handler that finds its site by the pc gets one hook per site: our generated code does not keep c.pc.
+#define FPS60_HOOK_AT(name, at, ...) \
+    EE_MID_HOOK(name##_at_##at) { \
+        if (!g_fps60) return; \
+        const uint32_t pc = ctx.pc; \
+        ctx.pc = at, __VA_ARGS__(ctx.rdram, &ctx, nullptr), ctx.pc = pc; \
+    }
+#include "hooks.inc"
+
+// Rearmed's conditional patches: the 60 FPS mode runs the patch's word in place of the game's.
+EE_MID_HOOK_BOOL(gh_fps60_alt) { return g_fps60; }
+
+struct ModuleRow {
+    const char* module;
+    uint32_t size, offset, word, alt;
+    void (*hook)(ps2::CpuContext&);
+    bool (*replace)(ps2::CpuContext&);
+};
+const ModuleRow kModuleRows[] = {
+#include "modules.inc"
+};
+}
+
+bool gh_fps60_on() { return kamite::g_fps60; }
+
+// A module is known by its size and its words at the patch sites (but the relocated ones).
+std::vector<OverlayPatch> gh_fps60_module_patches(const uint8_t* rdram, uint32_t base, uint32_t size) {
+    const auto& rows = kamite::kModuleRows;
+    for (size_t i = 0, j; i < std::size(rows); i = j) {
+        for (j = i; j < std::size(rows) && std::strcmp(rows[j].module, rows[i].module) == 0;) ++j;
+        if (rows[i].size != size) continue;
+        const bool same = std::all_of(rows + i, rows + j, [&](const kamite::ModuleRow& r) {
+            uint32_t w;
+            std::memcpy(&w, rdram + base + r.offset, 4);
+            return !r.word || w == r.word;
+        });
+        LOGR("fps60: %s at %08x%s", rows[i].module, base, same ? "" : ": not the build the patches are for, left alone");
+        if (!same) continue;
+        std::vector<OverlayPatch> out;
+        for (size_t k = i; k < j; ++k) out.push_back({base + rows[k].offset, rows[k].alt, rows[k].hook, rows[k].replace});
+        return out;
+    }
+    return {};
+}
+
+// The game steps a fixed 1/60 s a frame (1/30 at divider 2) and the host runs one vblank per present, so a host
+// that could not keep 60 ran the game in slow motion. Every 30 FPS period (a 60 FPS pair, or one 30 FPS frame)
+// the host's time is held against the 33.3 ms of game it ran. While the game is behind by more than half a vblank
+// the next period is a single frame on the game's own 30 FPS step that waits one vblank, not two (the divider is
+// 1 for the wait, 2 from gh_fps60_step on), so it catches up: the game keeps the wall clock's speed and the host
+// shows as many frames as it draws, 30 to 60. A period over 100 ms (a load, a pause) is not caught up.
+namespace {
+uint8_t g_step = 2; // this frame's step: 1 (60 FPS) or 2 (the game boots at 2)
+bool g_paced = false;
+
+uint8_t paced(uint8_t* rdram, uint8_t want) {
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last;
+    static double behind = 0; // ms
+    const auto now = clock::now();
+    if (want != 1u) return last = now, behind = 0, want; // a cutscene: the game's own 30 FPS wait
+    if (kamite::g_fps60 && kamite::game::rate::subStepAt(kamite::gameFrames(rdram) + 1u) != 0u) return 1u; // mid pair
+    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+    last = now;
+    if (ms < 100.0) behind = std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0);
+    return behind > 8.0 ? 2u : 1u;
+}
+}
+
+// Called once a game frame before its wait, with the vblanks per frame it asks for (1: 60 FPS, 2: a cutscene).
+void gh_fps60_frame(uint8_t* rdram, uint8_t want) {
+    using namespace kamite;
+    const uint8_t step = paced(rdram, want);
+    rateChange(rdram, g_step, step);
+    g_step = step, g_paced = true;
+    g_fps60 = step == 1u;
+    game::rate::setK(g_fps60 ? 2u : 1u);
+    if (g_fps60) seqFrameStart(rdram);
+    ram8(rdram, kFrameDivider) = want; // the wait (0x30adbc): one vblank but in a cutscene
+}
+
+// After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).
+EE_MID_HOOK(gh_fps60_step) {
+    if (g_paced) kamite::ram8(ctx.rdram, kamite::kFrameDivider) = g_step;
+}
