@@ -9,8 +9,12 @@
 #include "options_pages.h"
 #include "screen_draw.h"
 #include "settings_table.h"
+#include "../cheats/cheats.h"
+#include "../common/guest_call.h"
 #include "../fps60/fps60.h"
 #include "../widescreen/hud_layout.h"
+
+extern bool gh_tension_placable;
 
 #include "app/app.h"
 #include "app/menu.h"
@@ -121,31 +125,6 @@ namespace
     void wr(uint32_t address, T v) { std::memcpy(at(address), &v, sizeof(v)); }
     bool valid(uint32_t address, uint32_t bytes = 4u) { return address >= 0x100000u && address + bytes <= 0x02000000u; }
 
-    // A game function run to its end with these arguments (a0..a3, t0..t3), the registers as they were after it
-    // (not cop0, the interrupts or the cycle count: those go on).
-    void callGuest(ps2::CpuContext &c, uint32_t address, std::initializer_list<uint32_t> args)
-    {
-        const ps2::RecompFn fn = c.rt->lookup_fn(address);
-        if (!fn)
-        {
-            LOGW("options: no function at %08x", address);
-            return;
-        }
-        constexpr size_t kGprs = offsetof(ps2::CpuContext, cop0), kFprs = offsetof(ps2::CpuContext, fpr);
-        constexpr size_t kFprsEnd = offsetof(ps2::CpuContext, rdram);
-        alignas(16) uint8_t saved[kGprs + (kFprsEnd - kFprs)];
-        auto *raw = reinterpret_cast<uint8_t *>(&c);
-        std::memcpy(saved, raw, kGprs);
-        std::memcpy(saved + kGprs, raw + kFprs, kFprsEnd - kFprs);
-        int reg = 4;
-        for (const uint32_t a : args)
-            c.gpr[reg++].s64[0] = static_cast<int32_t>(a);
-        c.gpr[31].u64[0] = c.pc;
-        fn(c);
-        std::memcpy(raw, saved, kGprs);
-        std::memcpy(raw + kFprs, saved + kGprs, kFprsEnd - kFprs);
-    }
-
     void sound(ps2::CpuContext &c, uint16_t id) { callGuest(c, kSePlay, {kSeManager, 0u, id, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u, 0u}); }
 
     uint32_t idEntry(uint32_t self, int id) { return rd<uint32_t>(self + kIds + 4u * static_cast<uint32_t>(id)); }
@@ -188,7 +167,7 @@ namespace
     std::string g_pendingFrom;
 
     constexpr const char *kDisplayModes[] = {"fullscreen", "borderless", "window"}; // app::DisplayMode's order
-    constexpr const char *kAspects[] = {"4:3", "16:9", "auto"};                     // app::Settings::aspect_mode
+    constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
     constexpr const char *kRenderers[] = {"dx11", "dx12", "vulkan"};                // app::Renderer's order
     constexpr const char *kSoundModes[] = {"mono", "stereo", "prologic2"};          // the game's 0, 1, 2
     template <size_t N>
@@ -207,7 +186,7 @@ namespace
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
         g_values["SwapSticks"] = flag(gh_swap_sticks);
         g_values["DisplayMode"] = kDisplayModes[std::min(static_cast<uint32_t>(s.display_mode), 2u)];
-        g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 2u)];
+        g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 5u)];
         g_values["VSync"] = flag(s.vsync);
         g_values["GraphicsAPI"] = kRenderers[std::min(static_cast<uint32_t>(s.renderer), 2u)];
         g_values["InternalResolution"] = std::to_string(std::clamp(static_cast<uint32_t>(std::lround(s.resolution_scale)), 1u, 4u));
@@ -215,6 +194,10 @@ namespace
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
         g_values["FpsCounter"] = flag(*app::menu::FpsCounterFlag());
         g_values["Fps60"] = flag(gh_fps60_setting);
+        g_values["TensionPlacable"] = flag(gh_tension_placable);
+        g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
+        for (int i = 0; i < cheats::kCount; ++i)
+            g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
         g_values["SoundMode"] = kSoundModes[std::min(rd<uint32_t>(kSoundMode), 2u)];
     }
 
@@ -261,6 +244,12 @@ namespace
                 *app::menu::FpsCounterFlag() = on;
             else if (id == "Fps60")
                 gh_fps60_setting = on;
+            else if (id == "TensionPlacable")
+                gh_tension_placable = on;
+            else if (id == "MenuLayout")
+                gh_menu_stretch = value == "stretch";
+            else if (cheats::Cheat *cheat = cheats::find(setting.id))
+                cheat->on = on;
             app::Save();
         }
         LOGI("options: %s = %s", setting.id, value.c_str());

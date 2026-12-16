@@ -1141,6 +1141,41 @@ name = "gh_scale_bloom"
 address = 0x0030b870
 name = "gh_flip_flicker_weight"
 
+# God Hand: Rearmed's Tension is Placable (src/gameplay/tension.cpp).
+[[hook]]
+address = 0x00123af4
+name = "gh_tension_r2_mode"
+replace = true
+
+[[hook]]
+address = 0x00123b08
+name = "gh_tension_r2_end"
+
+[[hook]]
+address = 0x001244cc
+name = "gh_tension_r2_phase"
+
+# God Hand: Rearmed's cheats (src/cheats).
+[[hook]]
+address = 0x0030adf8
+name = "gh_cheat_frame"
+
+[[hook]]
+address = 0x001fd038
+name = "gh_cheat_invincible"
+
+[[hook]]
+address = 0x0012c2a4
+name = "gh_cheat_player_damage"
+
+[[hook]]
+address = 0x0028fd38
+name = "gh_cheat_enemy_damage"
+
+[[hook]]
+address = 0x0028ed3c
+name = "gh_cheat_dizzy"
+
 # Sony PS2 SDK & middleware symbols resolved for HLE
 [symbols]
 sceSifInitRpc = 0x003b2900

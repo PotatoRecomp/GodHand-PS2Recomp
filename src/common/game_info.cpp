@@ -3,9 +3,12 @@
 #include "app/menu.h"
 #include "core/input.h"
 #include "../fps60/fps60.h"
+#include "../cheats/cheats.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
 #include "../widescreen/hud_layout.h"
+
+extern bool gh_tension_placable;
 
 void install_overlays();
 void install_rd9_sound();
@@ -43,6 +46,19 @@ const app::GameInfo app::kGame = {
         {"fps_counter", app::menu::FpsCounterFlag(), nullptr},
         {"swap_sticks", &gh_swap_sticks, nullptr},
         {"fps60", &gh_fps60_setting, nullptr},
+        {"tension_placable", &gh_tension_placable, nullptr},
+        {"menu_stretch", &gh_menu_stretch, nullptr},
+        {"cheat_god_mode", &cheats::kList[0].on, nullptr},
+        {"cheat_invincible", &cheats::kList[1].on, nullptr},
+        {"cheat_one_hit_kills", &cheats::kList[2].on, nullptr},
+        {"cheat_enemies_no_death", &cheats::kList[3].on, nullptr},
+        {"cheat_instant_dizzy", &cheats::kList[4].on, nullptr},
+        {"cheat_free_god_hand", &cheats::kList[5].on, nullptr},
+        {"cheat_all_reels", &cheats::kList[6].on, nullptr},
+        {"cheat_all_techniques", &cheats::kList[7].on, nullptr},
+        {"cheat_max_gold", &cheats::kList[8].on, nullptr},
+        {"cheat_max_health_tension", &cheats::kList[9].on, nullptr},
+        {"cheat_max_combo", &cheats::kList[10].on, nullptr},
     },
     .load = app::keys::Load,
     .save = app::keys::Save,

@@ -65,6 +65,9 @@ bool g_menuSeen = false, g_playerBarSeen = false, g_subScreenOpen = false, g_own
 int g_menuHold = 0, g_subScreenFrames = 0;
 constexpr int kSubScreenAlone = 40; // frames a sub screen is open before it counts as a menu without a background
 std::atomic<bool> g_menuAspect{false};
+} // namespace
+bool gh_menu_stretch = false;
+namespace {
 
 bool menuNow() { return g_menuSeen || g_menuHold > 0; }
 
@@ -200,7 +203,7 @@ void setRegion(const uint8_t* rdram, uint32_t key) {
 } // namespace
 
 namespace hud {
-bool picture4_3() { return g_menuAspect.load(std::memory_order_relaxed); }
+bool picture4_3() { return !gh_menu_stretch && g_menuAspect.load(std::memory_order_relaxed); }
 void claimOwnScreen() { g_ownClaimed = true; }
 } // namespace hud
 

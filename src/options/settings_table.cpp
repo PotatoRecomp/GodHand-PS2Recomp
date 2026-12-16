@@ -15,7 +15,10 @@ namespace kamite::settings
                                             {"borderless", "Borderless", "BORDERLESS"},
                                             {"window", "Window", "WINDOW"}};
         // The SDK's aspect modes (app::Settings::aspect_mode): 4:3, 16:9, the window's own shape.
-        constexpr Choice kAspects[] = {{"4:3", "4:3 (the PS2's)", "4:3"}, {"16:9", "16:9", "16:9"}, {"auto", "Match the screen", "MATCH SCREEN"}};
+        constexpr Choice kAspects[] = {{"4:3", "4:3 (the PS2's)", "4:3"}, {"16:9", "16:9", "16:9"}, {"16:10", "16:10", "16:10"}, {"21:9", "21:9", "21:9"},
+                                       {"32:9", "32:9", "32:9"}, {"auto", "Match the screen", "MATCH SCREEN"}};
+        constexpr Choice kMenuLayouts[] = {{"4:3", "4:3: as on the PS2, with side bars", "4:3"},
+                                           {"stretch", "Stretched to the screen", "STRETCHED"}};
         constexpr Choice kVsyncs[] = {{"1", "On", "ON"}, {"0", "Off", "OFF"}};
         // The SDK's three renderers (app::Renderer).
         constexpr Choice kGraphicsApis[] = {{"dx12", "Direct3D 12", "DX12"}, {"dx11", "Direct3D 11", "DX11"}, {"vulkan", "Vulkan", "VULKAN"}};
@@ -75,11 +78,27 @@ namespace kamite::settings
         // ---- Interface ------------------------------------------------------------------------------------------
         toggle(Tab::Interface, "HUD", "Enemy Life Gauge", "Select whether to display\nan enemy's life gauge.", "EnemyLifeGauge",
                true), // the game's own help
+        choice(Tab::Interface, "Menus & Prompts", "Menu Width",
+               "Menus & screens (pause, options, roulette setup) are drawn for 4:3:\nshown 4:3 with side bars, or stretched to the screen.",
+               "MenuLayout", "4:3", kMenuLayouts),
         toggle(Tab::Interface, "Overlays", "FPS Counter", "Framerate & game speed statistics.", "FpsCounter", false),
 
         // ---- Gameplay -------------------------------------------------------------------------------------------
         toggle(Tab::Gameplay, "Speed & Feed", "60 FPS", "Play at a smooth sexy silky 60FPS.\nLeave OFF if you want the OG experience.",
                "Fps60", false),
+        toggle(Tab::Gameplay, "Fightin' Excitement", "Tension is Placable",
+               "After unleashing the God Hand, pull the trigger again\nto leash it early & keep your remaining Tension.", "TensionPlacable", false),
+        toggle(Tab::Gameplay, "Cheats", "God Mode", "Gene's health never runs out.", "CheatGodMode", false),
+        toggle(Tab::Gameplay, "Cheats", "Invincible", "Hits, grabs and hazards pass through Gene.", "CheatInvincible", false),
+        toggle(Tab::Gameplay, "Cheats", "One-Hit Kills", "Every enemy dies of its first hit.", "CheatOneHitKills", false),
+        toggle(Tab::Gameplay, "Cheats", "Enemies Can't Die", "Their bars move. They don't die.", "CheatEnemiesNoDeath", false),
+        toggle(Tab::Gameplay, "Cheats", "Instant Dizzy", "Any stun hit makes an enemy dizzy at once.", "CheatInstantDizzy", false),
+        toggle(Tab::Gameplay, "Cheats", "Free God Hand", "Tension and roulette orbs stay full.", "CheatFreeGodHand", false),
+        toggle(Tab::Gameplay, "Cheats", "All Reels", "Every roulette move can be set up.", "CheatAllReels", false),
+        toggle(Tab::Gameplay, "Cheats", "All Techniques", "Every technique is owned.", "CheatAllTechniques", false),
+        toggle(Tab::Gameplay, "Cheats", "Max Gold", "Gold at 999,999.\nWritten into your save data!", "CheatMaxGold", false),
+        toggle(Tab::Gameplay, "Cheats", "Max Health & Tension", "Health and tension upgrades at max.\nWritten into your save data!", "CheatMaxHealthTension", false),
+        toggle(Tab::Gameplay, "Cheats", "Max Combo", "Longest combo string.\nWritten into your save data!", "CheatMaxCombo", false),
 
         // ---- Sound ----------------------------------------------------------------------------------------------
         choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
