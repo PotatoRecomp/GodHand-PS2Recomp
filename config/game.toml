@@ -1121,6 +1121,11 @@ name = "gh_select_frame_rate"
 address = 0x0030aed8
 name = "gh_fps60_step"
 
+# Sync em+0x22C accumulator on the normal 30 FPS emit path of sub_003035D0 (src/fps60/fps60.cpp).
+[[hook]]
+address = 0x003038bc
+name = "gh_fps60_emitter_sync_acc"
+
 # The vblank handler's GS_CSR read: FIELD without draining the GS worker (src/common/framerate.cpp).
 [[hook]]
 address = 0x0030b258

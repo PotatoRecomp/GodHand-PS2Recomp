@@ -257,6 +257,23 @@ namespace {
 uint8_t g_step = 2; // this frame's step: 1 (60 FPS) or 2 (the game boots at 2)
 bool g_paced = false;
 
+// MoveEffect writes 0x741DC0 at the end of the frame (0.5 at 60, 1.0 at 30) and effectSlowRate halves it under
+// STA_WORLD_SLOW. Scale it on 1 <-> 2 transitions alongside rateChange's enemy rate so the first frame after a
+// transition does not run MoveEmitter/MoveEsp at the previous divider's rate.
+void syncEffectRate(uint8_t* rdram, uint8_t was, uint8_t now) {
+    if (was == now || (was != 1u && was != 2u)) return;
+    constexpr uint32_t kEffectRate = 0x741DC0u;
+    float erate = 0.0f;
+    std::memcpy(&erate, &kamite::ram8(rdram, kEffectRate), sizeof(erate));
+    if (!(erate > 0.0f && erate <= 2.0f)) return;
+    if (now == 2u) {
+        if (erate <= 1.0f) erate *= 2.0f;
+    } else {
+        erate *= 0.5f;
+    }
+    std::memcpy(&kamite::ram8(rdram, kEffectRate), &erate, sizeof(erate));
+}
+
 uint8_t paced(uint8_t* rdram, uint8_t want) {
     using clock = std::chrono::steady_clock;
     static clock::time_point last;
@@ -276,6 +293,7 @@ void gh_fps60_frame(uint8_t* rdram, uint8_t want) {
     using namespace kamite;
     const uint8_t step = paced(rdram, want);
     rateChange(rdram, g_step, step);
+    syncEffectRate(rdram, g_step, step);
     g_step = step, g_paced = true;
     g_fps60 = step == 1u;
     game::rate::setK(g_fps60 ? 2u : 1u);
@@ -309,6 +327,7 @@ void gh_fps30_frame(uint8_t* rdram) {
     last = now;
     behind = ms < 100.0 ? std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0) : 0.0;
     rateChange(rdram, g_step, 2u);
+    syncEffectRate(rdram, g_step, 2u);
     g_step = 2, g_paced = true, g_fps60 = false;
     game::rate::setK(1u);
     if (!g_seqTick.empty()) flushSeqTick(rdram);
@@ -318,4 +337,19 @@ void gh_fps30_frame(uint8_t* rdram) {
 // After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).
 EE_MID_HOOK(gh_fps60_step) {
     if (g_paced) kamite::ram8(ctx.rdram, kamite::kFrameDivider) = g_step;
+}
+
+// Normal 30 FPS emit join of sub_003035D0 (0x003038BC, SLUS_215.03; mode=0, intv=0).
+// The non-slow branch (0x00303880) jumps here with $v1 == 0 without updating em+0x22C (acc, initialized to 1.0 in
+// sub_00302790). Without syncing acc to frac(em+0x180), switching 30 -> 60 while floor(t) is still in [delay+1, end]
+// fires a duplicate emit (e.g. a second permanent cBloom). Slow-path entry lands after sub_002FA350 with $v1 != 0.
+EE_MID_HOOK(gh_fps60_emitter_sync_acc) {
+    if (kamite::g_fps60 || ctx.gpr[3].u32[0] != 0u) return;
+    const uint32_t em = ctx.gpr[18].u32[0];
+    if (em < 0x100000u || em > PS2_RDRAM_SIZE - 0x230u) return;
+    float t = 0.0f;
+    std::memcpy(&t, ctx.rdram + em + 0x180u, sizeof(t));
+    if (!std::isfinite(t) || t < 0.0f) return;
+    const float frac = t - std::floor(t);
+    std::memcpy(ctx.rdram + em + 0x22Cu, &frac, sizeof(frac));
 }
