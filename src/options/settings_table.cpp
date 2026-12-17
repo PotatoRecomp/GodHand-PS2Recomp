@@ -10,21 +10,62 @@ namespace kamite::settings
 {
     namespace
     {
+#ifndef PS2RECOMP_ANDROID
         // The SDK's display modes (app::DisplayMode), in its order.
         constexpr Choice kDisplayModes[] = {{"fullscreen", "Fullscreen", "FULLSCREEN"},
                                             {"borderless", "Borderless", "BORDERLESS"},
                                             {"window", "Window", "WINDOW"}};
+#endif
         // The SDK's aspect modes (app::Settings::aspect_mode): 4:3, 16:9, the window's own shape.
         constexpr Choice kAspects[] = {{"4:3", "4:3 (the PS2's)", "4:3"}, {"16:9", "16:9", "16:9"}, {"16:10", "16:10", "16:10"}, {"21:9", "21:9", "21:9"},
                                        {"32:9", "32:9", "32:9"}, {"auto", "Match the screen", "MATCH SCREEN"}};
         constexpr Choice kMenuLayouts[] = {{"4:3", "4:3: as on the PS2, with side bars", "4:3"},
                                            {"stretch", "Stretched to the screen", "STRETCHED"}};
         constexpr Choice kVsyncs[] = {{"1", "On", "ON"}, {"0", "Off", "OFF"}};
+#ifdef PS2RECOMP_ANDROID
+        constexpr Choice kTouchModes[] = {{"0", "Auto (hides when gamepad used)", "AUTO"},
+                                          {"1", "Always On", "ALWAYS ON"},
+                                          {"2", "Off", "OFF"}};
+        constexpr Choice kTouchOpacities[] = {{"20", "20%", "20%"}, {"35", "35%", "35%"}, {"50", "50%", "50%"},
+                                              {"65", "65%", "65%"}, {"80", "80%", "80%"}, {"100", "100%", "100%"}};
+        constexpr Choice kFrameSkips[] = {{"0", "Off", "OFF"}, {"1", "Auto", "AUTO"}};
+        constexpr Choice kRenderPercents[] = {
+            {"35", "35%", "35%"},   {"40", "40%", "40%"},   {"45", "45%", "45%"},   {"50", "50%", "50%"},
+            {"55", "55%", "55%"},   {"60", "60%", "60%"},   {"65", "65%", "65%"},   {"70", "70%", "70%"},
+            {"75", "75%", "75%"},   {"80", "80%", "80%"},   {"85", "85%", "85%"},   {"90", "90%", "90%"},
+            {"95", "95%", "95%"},   {"100", "100%", "100%"}, {"105", "105%", "105%"}, {"110", "110%", "110%"},
+            {"115", "115%", "115%"}, {"120", "120%", "120%"}, {"125", "125%", "125%"}, {"130", "130%", "130%"},
+            {"135", "135%", "135%"}, {"140", "140%", "140%"}, {"145", "145%", "145%"}, {"150", "150%", "150%"}};
+        constexpr Choice kFilters[] = {{"0", "Nearest", "NEAREST"},
+                                       {"1", "Bilinear", "BILINEAR"},
+                                       {"2", "CAS", "CAS"},
+                                       {"3", "FSR 1", "FSR 1"}};
+        constexpr Choice kAntiAliasing[] = {{"0", "Off", "OFF"},
+                                            {"1", "FXAA", "FXAA"},
+                                            {"2", "SMAA", "SMAA"},
+                                            {"3", "MSAA 2X", "MSAA 2X"},
+                                            {"4", "MSAA 4X", "MSAA 4X"},
+                                            {"5", "MSAA 2X+FXAA", "MSAA 2X+FXAA"},
+                                            {"6", "MSAA 4X+SMAA", "MSAA 4X+SMAA"}};
+        constexpr Choice kDebugOverlays[] = {{"0", "Off", "OFF"}, {"1", "Minimal", "MINIMAL"}, {"2", "Full", "FULL"}};
+        constexpr Choice kVolumes[] = {
+            {"0", "0%", "0%"},     {"5", "5%", "5%"},     {"10", "10%", "10%"},  {"15", "15%", "15%"},
+            {"20", "20%", "20%"},  {"25", "25%", "25%"},  {"30", "30%", "30%"},  {"35", "35%", "35%"},
+            {"40", "40%", "40%"},  {"45", "45%", "45%"},  {"50", "50%", "50%"},  {"55", "55%", "55%"},
+            {"60", "60%", "60%"},  {"65", "65%", "65%"},  {"70", "70%", "70%"},  {"75", "75%", "75%"},
+            {"80", "80%", "80%"},  {"85", "85%", "85%"},  {"90", "90%", "90%"},  {"95", "95%", "95%"},
+            {"100", "100%", "100%"}};
+        constexpr Choice kAudioOutputs[] = {{"0", "Auto", "AUTO"},
+                                            {"1", "Stereo", "STEREO"},
+                                            {"2", "Surround", "SURROUND"},
+                                            {"3", "Mono", "MONO"}};
+#else
         // The SDK's three renderers (app::Renderer).
         constexpr Choice kGraphicsApis[] = {{"dx12", "Direct3D 12", "DX12"}, {"dx11", "Direct3D 11", "DX11"}, {"vulkan", "Vulkan", "VULKAN"}};
         // The SDK's render scales.
         constexpr Choice kResolutions[] = {{"1", "1x  native (512x448)", "1X"}, {"2", "2x  1024x896", "2X"},
                                            {"3", "3x  1536x1344", "3X"},        {"4", "4x  2048x1792", "4X"}};
+#endif
         // The game's own (its OPTIONS > SOUND: 0 mono, 1 stereo, 2 Pro Logic II).
         constexpr Choice kSoundModes[] = {{"mono", "Mono", "MONO"}, {"stereo", "Stereo", "STEREO"},
                                           {"prologic2", "Dolby Pro Logic II", "PRO LOGIC II"}};
@@ -60,7 +101,40 @@ namespace kamite::settings
         toggle(Tab::Controls, "Controller", "Vibration", "Controller rumble.\nGirls know what it's for.", "Vibration", true),
         toggle(Tab::Controls, "Controller", "Swap Sticks",
                "For leftists: RS moves Gene, LS dodges & freecams.\nStick presses swap too.", "SwapSticks", false),
+#ifdef PS2RECOMP_ANDROID
+        choice(Tab::Controls, "Touch", "Touch Controls", "Auto hides touch controls when a gamepad is used.", "TouchControls", "0",
+               kTouchModes),
+        gameList(choice(Tab::Controls, "Touch", "Touch Opacity", "Visibility of the on-screen touch overlay.", "TouchOpacity", "65",
+                        kTouchOpacities)),
+        toggle(Tab::Controls, "Touch", "Floating Stick", "Move the left stick anchor wherever your thumb touches.", "FloatingStick", false),
 
+        // ---- Display --------------------------------------------------------------------------------------------
+        gameList(choice(Tab::Display, "Screen", "Aspect Ratio", "Screen width from 4:3 to wider than yo momma!", "AspectRatio",
+                        "auto", kAspects)),
+        choice(Tab::Display, "Screen", "VSync", "On: no screen tearing.\nOff: lower latency and higher speed on mobile.",
+               "VSync", "0", kVsyncs),
+        choice(Tab::Display, "Screen", "Frame Skip", "Auto drops queued frames when the GPU falls behind.", "FrameSkip", "0",
+               kFrameSkips),
+
+        // ---- Graphics -------------------------------------------------------------------------------------------
+        gameList(choice(Tab::Graphics, "Renderer", "Render Resolution",
+                        "Scale relative to the phone's screen height (35% - 150%).", "RenderResolution", "75", kRenderPercents)),
+        toggle(Tab::Graphics, "Renderer", "Dynamic Resolution",
+               "Automatically lowers render resolution when FPS drops.", "DynamicResolution", false),
+        gameList(choice(Tab::Graphics, "Post-Processing", "Filter", "Upscaling & sharpening filter applied to the frame.",
+                        "FilterMode", "1", kFilters)),
+        gameList(choice(Tab::Graphics, "Post-Processing", "Anti-Aliasing",
+                        "Edge smoothing. Higher modes cost more GPU time.", "AntiAliasing", "0", kAntiAliasing)),
+
+        // ---- Interface ------------------------------------------------------------------------------------------
+        toggle(Tab::Interface, "HUD", "Enemy Life Gauge", "Select whether to display\nan enemy's life gauge.", "EnemyLifeGauge",
+               true), // the game's own help
+        choice(Tab::Interface, "Menus & Prompts", "Menu Width",
+               "Menus & screens (pause, options, roulette setup) are drawn for 4:3:\nshown 4:3 with side bars, or stretched to the screen.",
+               "MenuLayout", "4:3", kMenuLayouts),
+        choice(Tab::Interface, "Overlays", "Debug Overlay", "FPS, frame time & renderer statistics.", "DebugOverlay", "0",
+               kDebugOverlays),
+#else
         // ---- Display --------------------------------------------------------------------------------------------
         onLeave(gameList(choice(Tab::Display, "Game Window", "Display Mode", "Window, borderless, or fullscreen.", "DisplayMode",
                                 "borderless", kDisplayModes))),
@@ -82,6 +156,7 @@ namespace kamite::settings
                "Menus & screens (pause, options, roulette setup) are drawn for 4:3:\nshown 4:3 with side bars, or stretched to the screen.",
                "MenuLayout", "4:3", kMenuLayouts),
         toggle(Tab::Interface, "Overlays", "FPS Counter", "Framerate & game speed statistics.", "FpsCounter", false),
+#endif
 
         // ---- Gameplay -------------------------------------------------------------------------------------------
         toggle(Tab::Gameplay, "Speed & Feed", "60 FPS", "Play at a smooth sexy silky 60FPS.\nLeave OFF if you want the OG experience.",
@@ -103,6 +178,11 @@ namespace kamite::settings
         // ---- Sound ----------------------------------------------------------------------------------------------
         choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
                kSoundModes), // the game's own help (its SOUND row)
+#ifdef PS2RECOMP_ANDROID
+        gameList(choice(Tab::Sound, "Output", "Volume", "Master audio volume.", "AudioVolume", "85", kVolumes)),
+        toggle(Tab::Sound, "Output", "Mute", "Silence all game audio.", "AudioMute", false),
+        gameList(choice(Tab::Sound, "Output", "Audio Output", "Speaker channel layout.", "AudioOutput", "0", kAudioOutputs)),
+#endif
     };
     const size_t kSettingCount = std::size(kSettings);
 

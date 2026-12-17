@@ -101,6 +101,10 @@ android {
                 if (new File(cachedAdreno, "CMakeLists.txt").exists()) {
                     cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_ADRENOTOOLS=${cachedAdreno.absolutePath.replace('\\', '/')}")
                 }
+                def cachedImgui = new File(localDepsDir, "imgui-src")
+                if (new File(cachedImgui, "imgui.h").exists()) {
+                    cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_IMGUI=${cachedImgui.absolutePath.replace('\\', '/')}")
+                }
                 if (project.hasProperty("pgoMode")) {
                     cmakeArgs.add("-DPS2_PGO_MODE=${project.property('pgoMode').toString()}")
                 }
@@ -140,7 +144,8 @@ android {
                     new File(sdlDir, "android-project/app/src/main/java")
             ]
             assets.srcDirs += [
-                    new File(sdkDir, "android/assets")
+                    new File(sdkDir, "android/assets"),
+                    new File(gameRoot, "resources")
             ]
         }
     }

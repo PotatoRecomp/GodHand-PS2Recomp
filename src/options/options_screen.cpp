@@ -18,6 +18,9 @@ extern bool gh_tension_placable;
 
 #include "app/app.h"
 #include "app/menu.h"
+#ifdef PS2RECOMP_ANDROID
+#include "android/android_host.h"
+#endif
 #include "core/input.h"
 #include "core/log.h"
 #include "cpu/ee_abi.h"
@@ -27,6 +30,7 @@ extern bool gh_tension_placable;
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -34,7 +38,6 @@ extern bool gh_tension_placable;
 
 bool gh_swap_sticks = false;
 
-#ifndef PS2RECOMP_ANDROID
 namespace
 {
     using namespace kamite;
@@ -75,9 +78,27 @@ namespace
     };
     using Row = options_overlay::Row;
     // Rearmed's rows and help (PRESETS, DEBUG SETTINGS and CREDITS left out: this port has none of them yet).
-    constexpr Row kControlsText{"CONTROLS", "Camera & input settings."};
-    constexpr Row kDisplayText{"DISPLAY", "Window & screen settings."};
-    constexpr Row kGraphicsText{"GRAPHICS", "Rendering & graphics settings."};
+    constexpr Row kControlsText{"CONTROLS",
+#ifdef PS2RECOMP_ANDROID
+                                "Touch, vibration & input settings."
+#else
+                                "Camera & input settings."
+#endif
+    };
+    constexpr Row kDisplayText{"DISPLAY",
+#ifdef PS2RECOMP_ANDROID
+                               "Screen, VSync & frame skip settings."
+#else
+                               "Window & screen settings."
+#endif
+    };
+    constexpr Row kGraphicsText{"GRAPHICS",
+#ifdef PS2RECOMP_ANDROID
+                                "Resolution, dynamic scaling & filters."
+#else
+                                "Rendering & graphics settings."
+#endif
+    };
     constexpr Row kInterfaceText{"INTERFACE", "HUD options & button prompts."};
     constexpr Row kGameplayText{"GAMEPLAY", "Framerate & optional gameplay enhancements."};
     constexpr Row kSoundText{"SOUND", "Sound mode & volume levels."};
@@ -167,9 +188,11 @@ namespace
     const settings::Setting *g_pending = nullptr; // a change applied when the cursor leaves its row (a rebuild)
     std::string g_pendingFrom;
 
+#ifndef PS2RECOMP_ANDROID
     constexpr const char *kDisplayModes[] = {"fullscreen", "borderless", "window"}; // app::DisplayMode's order
-    constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
     constexpr const char *kRenderers[] = {"dx11", "dx12", "vulkan"};                // app::Renderer's order
+#endif
+    constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
     constexpr const char *kSoundModes[] = {"mono", "stereo", "prologic2"};          // the game's 0, 1, 2
     template <size_t N>
     uint32_t indexOf(const char *const (&names)[N], const std::string &value, uint32_t fallback)
@@ -184,16 +207,50 @@ namespace
     {
         const app::Settings &s = app::Get();
         const auto flag = [](bool on) { return std::string(on ? "1" : "0"); };
+#ifdef PS2RECOMP_ANDROID
+        g_values["Vibration"] = flag(*at(kVibration) != 0u && s.rumble);
+#else
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
+#endif
         g_values["SwapSticks"] = flag(gh_swap_sticks);
-        g_values["DisplayMode"] = kDisplayModes[std::min(static_cast<uint32_t>(s.display_mode), 2u)];
         g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 5u)];
         g_values["VSync"] = flag(s.vsync);
+#ifdef PS2RECOMP_ANDROID
+        g_values["TouchControls"] = std::to_string(std::min(s.touch_mode, 2u));
+        {
+            constexpr int kStops[] = {20, 35, 50, 65, 80, 100};
+            const int pct = static_cast<int>(std::lround(std::clamp(s.touch_opacity, 0.15f, 1.0f) * 100.0f));
+            int best = kStops[3];
+            int bestDiff = 1000;
+            for (int v : kStops)
+                if (const int d = std::abs(v - pct); d < bestDiff)
+                    bestDiff = d, best = v;
+            g_values["TouchOpacity"] = std::to_string(best);
+        }
+        g_values["FloatingStick"] = flag(s.stick_floating);
+        g_values["FrameSkip"] = std::to_string(std::min(s.frame_skip, 1u));
+        {
+            const int rp = std::clamp(static_cast<int>(std::lround(static_cast<double>(s.render_percent) / 5.0)) * 5, 35, 150);
+            g_values["RenderResolution"] = std::to_string(rp);
+        }
+        g_values["DynamicResolution"] = flag(s.dynamic_resolution);
+        g_values["FilterMode"] = std::to_string(std::min(s.filter_mode, 3u));
+        g_values["AntiAliasing"] = std::to_string(std::min(s.anti_aliasing, 6u));
+        g_values["DebugOverlay"] = std::to_string(std::min(s.debug_overlay, 2u));
+        {
+            const int vol = std::clamp(static_cast<int>(std::lround(static_cast<double>(s.audio_volume) * 20.0)) * 5, 0, 100);
+            g_values["AudioVolume"] = std::to_string(vol);
+        }
+        g_values["AudioMute"] = flag(s.audio_muted);
+        g_values["AudioOutput"] = std::to_string(std::min(s.audio_output, 3u));
+#else
+        g_values["DisplayMode"] = kDisplayModes[std::min(static_cast<uint32_t>(s.display_mode), 2u)];
         g_values["GraphicsAPI"] = kRenderers[std::min(static_cast<uint32_t>(s.renderer), 2u)];
         g_values["InternalResolution"] = std::to_string(std::clamp(static_cast<uint32_t>(std::lround(s.resolution_scale)), 1u, 4u));
+        g_values["FpsCounter"] = flag(s.debug_overlay != 0u); // SDK debug overlay: 0 off, 1 minimal, 2 full
+#endif
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
-        g_values["FpsCounter"] = flag(s.debug_overlay != 0u); // SDK debug overlay: 0 off, 1 minimal, 2 full
         g_values["Fps60"] = flag(gh_fps60_setting);
         g_values["TensionPlacable"] = flag(gh_tension_placable);
         g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
@@ -209,7 +266,15 @@ namespace
         const bool on = value == "1";
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         if (id == "Vibration")
+        {
             *at(kVibration) = on ? 1u : 0u;
+#ifdef PS2RECOMP_ANDROID
+            std::lock_guard lock(app::UiLock());
+            app::Get().rumble = on;
+            ps2::android_host::ApplySettings();
+            app::Save();
+#endif
+        }
         else if (id == "EnemyLifeGauge" && valid(save, kSaveStateBits + 2u))
         {
             const uint16_t bits = rd<uint16_t>(save + kSaveStateBits);
@@ -222,27 +287,56 @@ namespace
                 wr(save + kSaveSoundMode, mode);
             callGuest(c, kSetSoundMode, {mode});
         }
+#ifndef PS2RECOMP_ANDROID
         else if (id == "GraphicsAPI")
             app::RequestRendererSwitch(static_cast<app::Renderer>(indexOf(kRenderers, value, 1u))); // it saves
+#endif
         else
         {
             std::lock_guard lock(app::UiLock());
             app::Settings &s = app::Get();
             if (id == "SwapSticks")
                 gh_swap_sticks = on;
+            else if (id == "AspectRatio")
+                s.aspect_mode = indexOf(kAspects, value, 2u);
+            else if (id == "VSync")
+                s.vsync = on;
+#ifdef PS2RECOMP_ANDROID
+            else if (id == "TouchControls")
+                s.touch_mode = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 2));
+            else if (id == "TouchOpacity")
+                s.touch_opacity = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.15f, 1.0f);
+            else if (id == "FloatingStick")
+                s.stick_floating = on;
+            else if (id == "FrameSkip")
+                s.frame_skip = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 1));
+            else if (id == "RenderResolution")
+                s.render_percent = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 35, 150));
+            else if (id == "DynamicResolution")
+                s.dynamic_resolution = on;
+            else if (id == "FilterMode")
+                s.filter_mode = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 3));
+            else if (id == "AntiAliasing")
+                s.anti_aliasing = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 6));
+            else if (id == "DebugOverlay")
+                s.debug_overlay = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 2));
+            else if (id == "AudioVolume")
+                s.audio_volume = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 1.0f);
+            else if (id == "AudioMute")
+                s.audio_muted = on;
+            else if (id == "AudioOutput")
+                s.audio_output = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 3));
+#else
             else if (id == "DisplayMode")
             {
                 s.display_mode = static_cast<app::DisplayMode>(indexOf(kDisplayModes, value, 1u));
                 app::ApplyDisplay();
             }
-            else if (id == "AspectRatio")
-                s.aspect_mode = indexOf(kAspects, value, 2u);
-            else if (id == "VSync")
-                s.vsync = on;
             else if (id == "InternalResolution")
                 s.resolution_scale = static_cast<float>(std::clamp(static_cast<uint32_t>(std::atoi(value.c_str())), 1u, 4u));
             else if (id == "FpsCounter")
                 s.debug_overlay = on ? std::max(s.debug_overlay, 1u) : 0u;
+#endif
             else if (id == "Fps60")
                 gh_fps60_setting = on;
             else if (id == "TensionPlacable")
@@ -251,6 +345,9 @@ namespace
                 gh_menu_stretch = value == "stretch";
             else if (cheats::Cheat *cheat = cheats::find(setting.id))
                 cheat->on = on;
+#ifdef PS2RECOMP_ANDROID
+            ps2::android_host::ApplySettings();
+#endif
             app::Save();
         }
         LOGI("options: %s = %s", setting.id, value.c_str());
@@ -681,6 +778,10 @@ namespace
         callGuest(c, kIdTrans, {self});
         g_aspect = std::clamp(windowAspect(), 1.0f, 4.0f);
         const float backdrop = valid(s.backdrop, kEntSize) ? static_cast<float>(*at(s.backdrop + kEntColour + 3u)) / 128.0f : 1.0f;
+#ifdef PS2RECOMP_ANDROID
+        if (!g_pending)
+            readValues(); // stay synced if the Android sidebar menu was edited while paused here
+#endif
         sendOverlay(N, s, std::min(backdrop, 1.0f), screenFade());
     }
 }
@@ -696,31 +797,21 @@ EE_FUNC(sub_001674C8) { close<kTitle>(ctx, __imp__sub_001674C8); }
 EE_FUNC(sub_00167518) { update<kTitle>(ctx, __imp__sub_00167518); }
 EE_FUNC(sub_00167908) { move<kTitle>(ctx, __imp__sub_00167908); }
 EE_FUNC(sub_001678B8) { draw<kTitle>(ctx, __imp__sub_001678B8); }
-#else
-// Android has no ImGui: the game's own OPTIONS screens; our settings come from settings.toml there.
-EE_FUNC(sub_00166638) { __imp__sub_00166638(ctx); }
-EE_FUNC(sub_00166730) { __imp__sub_00166730(ctx); }
-EE_FUNC(sub_00166780) { __imp__sub_00166780(ctx); }
-EE_FUNC(sub_00166BB8) { __imp__sub_00166BB8(ctx); }
-EE_FUNC(sub_00166B60) { __imp__sub_00166B60(ctx); }
-EE_FUNC(sub_001673D0) { __imp__sub_001673D0(ctx); }
-EE_FUNC(sub_001674C8) { __imp__sub_001674C8(ctx); }
-EE_FUNC(sub_00167518) { __imp__sub_00167518(ctx); }
-EE_FUNC(sub_00167908) { __imp__sub_00167908(ctx); }
-EE_FUNC(sub_001678B8) { __imp__sub_001678B8(ctx); }
-#endif
 
 namespace options_screen
 {
-#ifndef PS2RECOMP_ANDROID
     void window(void *)
     {
         static bool assets = false;
         if (!assets)
         {
             assets = true;
+#ifdef PS2RECOMP_ANDROID
+            g_dir.clear(); // bundled directly under APK assets/ (fonts/, options/, prompts/)
+#else
             const std::u8string dir = (app::ExeDir() / "resources").generic_u8string() + u8"/";
             g_dir.assign(dir.begin(), dir.end());
+#endif
             options_overlay::setAssets(res("fonts/ArchivoNarrow-SemiBold.ttf"), res("fonts/DejaVuSans-Bold.ttf"), res("options"));
             options_overlay::setScrollBar(res("options/scroll_track.png"), res("options/scroll_thumb.png"));
             options_overlay::setSliderFill(res("options/slider_fill.png"));
@@ -760,7 +851,6 @@ namespace options_screen
         }
         screen_draw::buildAtlas();
     }
-#endif
 
     void pad(input::Pad &p)
     {

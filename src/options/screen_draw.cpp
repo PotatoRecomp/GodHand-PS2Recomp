@@ -9,9 +9,14 @@
 #include <imgui.h>
 #include <imgui_internal.h> // ImTextCharFromUtf8
 
+#ifdef PS2RECOMP_ANDROID
+#include "android/android_host.h"
+#include "app/app.h"
+#else
 #define NOMINMAX
 #include <windows.h>
 #include <wincodec.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +41,9 @@ namespace screen_draw
         struct Font
         {
             std::string path;
+#ifdef PS2RECOMP_ANDROID
+            std::vector<uint8_t> ttf;
+#endif
             ImFont *sizes[2] = {};
             float capRatio = 0.7f;
         };
@@ -54,9 +62,12 @@ namespace screen_draw
 
         float g_lastTextEnd = 0.0f, g_lastLeft = 0.0f;
 
-        // A PNG or JPEG as RGBA, height at most `height` (0: its own), shrunk with WIC's area filter.
+        // A PNG or JPEG as straight-alpha RGBA, height at most `height` (0: its own).
         bool decode(const std::string &path, int height, std::vector<uint8_t> &rgba, int &w, int &h)
         {
+#ifdef PS2RECOMP_ANDROID
+            return ps2::android_host::DecodeAssetRgba(path.c_str(), height, rgba, w, h);
+#else
             const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
             bool ok = false;
             IWICImagingFactory *factory = nullptr;
@@ -92,6 +103,7 @@ namespace screen_draw
             if (SUCCEEDED(com))
                 CoUninitialize();
             return ok;
+#endif
         }
 
         Picture *pictureFor(const char *path)
@@ -358,6 +370,8 @@ namespace screen_draw
 
     void buildAtlas()
     {
+        if (!ImGui::GetCurrentContext())
+            return;
         ImGuiIO &io = ImGui::GetIO();
         if (io.Fonts->Fonts.empty())
             io.Fonts->AddFontDefault(); // the SDK menu's font stays the first
@@ -367,12 +381,24 @@ namespace screen_draw
         for (Font &f : g_fonts)
         {
             f.sizes[0] = f.sizes[1] = nullptr;
+#ifdef PS2RECOMP_ANDROID
+            if (f.ttf.empty() && !ps2::android_host::ReadAssetBytes(f.path.c_str(), f.ttf))
+            {
+                LOGW("options: font did not load: %s", f.path.c_str());
+                continue;
+            }
+#endif
             for (int i = 0; i < 2; ++i)
             {
                 ImFontConfig config;
                 config.OversampleH = 2; // the letters are squeezed sideways
                 config.OversampleV = 1;
+#ifdef PS2RECOMP_ANDROID
+                config.FontDataOwnedByAtlas = false;
+                f.sizes[i] = io.Fonts->AddFontFromMemoryTTF(f.ttf.data(), static_cast<int>(f.ttf.size()), kFontSizes[i], &config);
+#else
                 f.sizes[i] = io.Fonts->AddFontFromFileTTF(f.path.c_str(), kFontSizes[i], &config);
+#endif
                 if (!f.sizes[i])
                 {
                     LOGW("options: font did not load: %s", f.path.c_str());
@@ -380,7 +406,14 @@ namespace screen_draw
                 }
             }
         }
+#ifdef PS2RECOMP_ANDROID
+        const app::Mode mode = app::WindowSize();
+        const uint32_t shortSide = std::min(mode.width, mode.height);
+        // Clamp to 1080p so the 32:9 backdrop (at most 3840x1080) always fits inside the 4096-wide atlas.
+        const int screen = static_cast<int>(std::clamp(shortSide ? shortSide : 720u, 480u, 1080u));
+#else
         const int screen = std::max(480, GetSystemMetrics(SM_CYSCREEN));
+#endif
         for (Picture &p : g_pictures)
         {
             if (!p.tried)
@@ -408,6 +441,10 @@ namespace screen_draw
                 std::memcpy(pixels + (static_cast<size_t>(r->Y + y) * tw + r->X) * 4u, p.rgba.data() + static_cast<size_t>(y) * p.w * 4u,
                             static_cast<size_t>(p.w) * 4u);
             io.Fonts->CalcCustomRectUV(r, &p.uv0, &p.uv1);
+#ifdef PS2RECOMP_ANDROID
+            p.rgba.clear();
+            p.rgba.shrink_to_fit();
+#endif
         }
         for (Font &f : g_fonts)
             if (f.sizes[1])

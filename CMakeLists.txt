@@ -10,10 +10,6 @@ include(sdk/cmake/Ps2Recomp.cmake)
 
 file(GLOB PS2_HOST_SOURCES CONFIGURE_DEPENDS src/*/*.cpp)
 list(FILTER PS2_HOST_SOURCES EXCLUDE REGEX "/src/game/")
-if(ANDROID)
-    # ImGui and WIC: the custom OPTIONS screen is desktop only (options_screen.cpp falls back to the game's).
-    list(FILTER PS2_HOST_SOURCES EXCLUDE REGEX "/src/options/screen_draw\\.cpp$")
-endif()
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS config/game.toml)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/config/game.toml)

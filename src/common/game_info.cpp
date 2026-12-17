@@ -5,9 +5,7 @@
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
 #include "../options/options_screen.h"
-#ifndef PS2RECOMP_ANDROID
 #include "../options/screen_draw.h"
-#endif
 #include "../widescreen/hud_layout.h"
 
 extern bool gh_tension_placable;
@@ -18,9 +16,7 @@ const uint32_t* movie_frame(int& width, int& height);
 
 // The OPTIONS screen (src/options) under the SDK's menu; Swap Sticks after the menu has had the pad.
 static void ui(double fps, int frame_w, int frame_h, const char* backend) {
-#ifndef PS2RECOMP_ANDROID // ImGui is desktop only
     screen_draw::draw();
-#endif
     app::menu::Draw(fps, frame_w, frame_h, backend);
 }
 
@@ -67,9 +63,7 @@ const app::GameInfo app::kGame = {
     .save = app::keys::Save,
     .init = init,
     .loaded = install_overlays,
-#ifndef PS2RECOMP_ANDROID // the custom OPTIONS screen (ImGui) is desktop only
     .window = options_screen::window,
-#endif
     .message = app::menu::HandleMessage,
     .ui = ui,
     .pad = pad,
