@@ -74,17 +74,18 @@ const app::GameInfo app::kGame = {
     .ui = ui,
     .pad = pad,
     .rumble = nullptr,
-    .widescreen_2d = true,
+    // 2D is narrowed by src/widescreen/hud_layout.cpp; SDK squeeze would double-squeeze fbp 0xE00.
+    .widescreen_2d = false,
     .pair_fields = pair_fields,
     .movie_frame = movie_frame,
     .picture_4_3 = hud::picture4_3,
 #ifdef PS2RECOMP_ANDROID
-    // Android's settings menu (Game tab); the same keys as .options, so settings.toml is shared.
+    // Android's settings menu (routed by section); the same keys as .options, so settings.toml is shared.
     .toggles = {
-        {"fps60", "60 FPS", "GAME", &gh_fps60_setting, false},
-        {"swap_sticks", "Swap Sticks", "GAME", &gh_swap_sticks, false},
-        {"tension_placable", "Tension is Placable", "GAME", &gh_tension_placable, false},
-        {"menu_stretch", "Menu Stretch", "GAME", &gh_menu_stretch, false},
+        {"swap_sticks", "Swap Sticks", "CONTROLS", &gh_swap_sticks, false},
+        {"menu_stretch", "Menu Stretch", "INTERFACE", &gh_menu_stretch, false},
+        {"fps60", "60 FPS", "GAMEPLAY", &gh_fps60_setting, false},
+        {"tension_placable", "Tension is Placable", "GAMEPLAY", &gh_tension_placable, false},
         {"cheat_god_mode", "God Mode", "CHEATS", &cheats::kList[0].on, false},
         {"cheat_invincible", "Invincible", "CHEATS", &cheats::kList[1].on, false},
         {"cheat_one_hit_kills", "One Hit Kills", "CHEATS", &cheats::kList[2].on, false},
