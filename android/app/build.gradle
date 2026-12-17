@@ -48,6 +48,21 @@ if (gameIdRaw.isEmpty() || Character.isDigit(gameIdRaw.charAt(0))) {
     gameIdRaw = "g" + gameIdRaw
 }
 
+// The REPORT button's server (BugReport.java): url= and key= in android/report-server.txt, kept out of git because
+// the key lets anyone post reports. No file: the zip only stays on the phone.
+def reportServer = [url: "", key: ""]
+def reportFile = file("../report-server.txt")
+if (reportFile.exists()) {
+    reportFile.eachLine { line ->
+        def m = (line =~ /^\s*(url|key)\s*=\s*(\S+)/)
+        if (m.find()) reportServer[m.group(1)] = m.group(2)
+    }
+}
+def buildRev = "unknown"
+try {
+    buildRev = ["git", "-C", gameRoot.absolutePath, "describe", "--always", "--dirty"].execute().text.trim() ?: "unknown"
+} catch (Exception ignored) {}
+
 def localDepsDir = new File(gameRoot, "out/build/release/_deps")
 def cachedSdlDir = new File(localDepsDir, "sdl3-src")
 def sdlDir = new File(cachedSdlDir, "CMakeLists.txt").exists() ? cachedSdlDir : file("../third_party/SDL")
@@ -77,6 +92,9 @@ android {
         versionName "0.1.0"
         resValue "string", "app_name", gameTitleRes
         resValue "string", "storage_folder", storageFolderRes
+        resValue "string", "report_url", reportServer.url
+        resValue "string", "report_key", reportServer.key
+        resValue "string", "build_rev", buildRev
 
         ndk {
             abiFilters "arm64-v8a"
