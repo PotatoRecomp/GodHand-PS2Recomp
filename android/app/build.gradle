@@ -83,7 +83,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                targets "main"
+                targets "main", "hook_impl", "main_hook"
                 def cmakeArgs = [
                         "-DCMAKE_BUILD_TYPE=Release",
                         "-DANDROID_STL=c++_shared",
@@ -96,6 +96,16 @@ android {
                 def cachedVk = new File(localDepsDir, "vulkan_headers-src")
                 if (new File(cachedVk, "CMakeLists.txt").exists()) {
                     cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_VULKAN_HEADERS=${cachedVk.absolutePath.replace('\\', '/')}")
+                }
+                def cachedAdreno = new File(localDepsDir, "libadrenotools-src")
+                if (new File(cachedAdreno, "CMakeLists.txt").exists()) {
+                    cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_ADRENOTOOLS=${cachedAdreno.absolutePath.replace('\\', '/')}")
+                }
+                if (project.hasProperty("pgoMode")) {
+                    cmakeArgs.add("-DPS2_PGO_MODE=${project.property('pgoMode').toString()}")
+                }
+                if (project.hasProperty("pgoProfile")) {
+                    cmakeArgs.add("-DPS2_PGO_PROFILE=${project.property('pgoProfile').toString().replace('\\', '/')}")
                 }
                 arguments(*cmakeArgs)
             }
@@ -138,5 +148,12 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // libadrenotools loads hook libraries from nativeLibraryDir, which requires extracted .so files.
+            useLegacyPackaging = true
+        }
     }
 }
