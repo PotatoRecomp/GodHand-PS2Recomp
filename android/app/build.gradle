@@ -63,6 +63,17 @@ try {
     buildRev = ["git", "-C", gameRoot.absolutePath, "describe", "--always", "--dirty"].execute().text.trim() ?: "unknown"
 } catch (Exception ignored) {}
 
+// PGO: USE by default with the local profile (out/pgo/godhand.profdata, kept out of git: it is made from the
+// recompiled game's code, like generated/). -PpgoMode=OFF / GENERATE, -PpgoProfile=<file> override it.
+def defaultPgoProfile = new File(gameRoot.canonicalFile, "out/pgo/godhand.profdata")
+def pgoMode = (project.findProperty("pgoMode") ?: (defaultPgoProfile.exists() ? "USE" : "OFF")).toString().toUpperCase(Locale.ROOT)
+def pgoProfile = project.findProperty("pgoProfile")?.toString() ?: (pgoMode == "USE" ? defaultPgoProfile.path : null)
+if (pgoMode == "USE" && !new File(pgoProfile).exists()) {
+    logger.warn("PGO profile ${pgoProfile} not found: building without PGO")
+    pgoMode = "OFF"
+    pgoProfile = null
+}
+
 def localDepsDir = new File(gameRoot, "out/build/release/_deps")
 def cachedSdlDir = new File(localDepsDir, "sdl3-src")
 def sdlDir = new File(cachedSdlDir, "CMakeLists.txt").exists() ? cachedSdlDir : file("../third_party/SDL")
@@ -95,6 +106,7 @@ android {
         resValue "string", "report_url", reportServer.url
         resValue "string", "report_key", reportServer.key
         resValue "string", "build_rev", buildRev
+        resValue "string", "pgo_mode", pgoMode
 
         ndk {
             abiFilters "arm64-v8a"
@@ -123,11 +135,12 @@ android {
                 if (new File(cachedImgui, "imgui.h").exists()) {
                     cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_IMGUI=${cachedImgui.absolutePath.replace('\\', '/')}")
                 }
-                if (project.hasProperty("pgoMode")) {
-                    cmakeArgs.add("-DPS2_PGO_MODE=${project.property('pgoMode').toString()}")
+                // OFF passes nothing: the same cmake arguments, so the same .cxx cache, as a build before PGO.
+                if (pgoMode != "OFF") {
+                    cmakeArgs.add("-DPS2_PGO_MODE=${pgoMode}")
                 }
-                if (project.hasProperty("pgoProfile")) {
-                    cmakeArgs.add("-DPS2_PGO_PROFILE=${project.property('pgoProfile').toString().replace('\\', '/')}")
+                if (pgoProfile != null && pgoMode == "USE") {
+                    cmakeArgs.add("-DPS2_PGO_PROFILE=${pgoProfile.replace('\\', '/')}")
                 }
                 arguments(*cmakeArgs)
             }
