@@ -166,6 +166,36 @@ namespace kamite {
 namespace {
 #include "body.inc"
 
+// Restore motion seq/event words hidden by seqFrameStart on sub == 1 when 60 FPS drops to 30
+// (cutscene entry, toggle off, or paced() catch-up), so one-shot events are not dropped.
+void flushSeqTick(uint8_t* rdram) {
+    for (const auto& [obj, t] : g_seqTick) {
+        if (!t.hidden || obj < 0x100000u || obj >= PS2_RDRAM_SIZE - 0x500u) continue;
+        uint32_t motion = 0;
+        std::memcpy(&motion, &ram8(rdram, obj + 0x428u), sizeof(motion));
+        if (motion != t.motion) continue;
+        SeqWords cur = readSeq(rdram, obj);
+        const auto undo = [&](const SeqWords& from, const SeqWords& to, bool keepNewerEvents) {
+            const uint16_t d = static_cast<uint16_t>(from.w[0] ^ to.w[0]);
+            if ((cur.w[0] & d) == (from.w[0] & d))
+                cur.w[0] = static_cast<uint16_t>(cur.w[0] ^ d);
+            for (int i = 1; i < 4; ++i)
+                if (cur.w[i] == from.w[i] && !(keepNewerEvents && from.w[i] != 0u))
+                    cur.w[i] = to.w[i];
+            writeSeq(rdram, obj, cur);
+        };
+        if (t.stepped2)
+            undo(t.post2, t.post, true);
+        else
+            undo(t.pre, t.post, false);
+        for (int i = 1; i < 4; ++i)
+            if (t.event[i] != 0u && (!t.stepped2 || t.post2.w[i] == 0u))
+                cur.w[i] = t.event[i], writeSeq(rdram, obj, cur);
+    }
+    g_seqTick.clear();
+    g_seqPreObj = 0;
+}
+
 }
 
 #define FPS60_HOOK(name, ...) \
@@ -250,6 +280,7 @@ void gh_fps60_frame(uint8_t* rdram, uint8_t want) {
     g_fps60 = step == 1u;
     game::rate::setK(g_fps60 ? 2u : 1u);
     if (g_fps60) seqFrameStart(rdram);
+    else if (!g_seqTick.empty()) flushSeqTick(rdram);
     ram8(rdram, kFrameDivider) = want; // the wait (0x30adbc): one vblank but in a cutscene
 }
 
@@ -280,6 +311,7 @@ void gh_fps30_frame(uint8_t* rdram) {
     rateChange(rdram, g_step, 2u);
     g_step = 2, g_paced = true, g_fps60 = false;
     game::rate::setK(1u);
+    if (!g_seqTick.empty()) flushSeqTick(rdram);
     ram8(rdram, kFrameDivider) = behind > 8.0 ? 1u : 2u; // the wait; gh_fps60_step sets the step back to 2
 }
 

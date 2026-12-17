@@ -9,9 +9,9 @@ EE_MID_HOOK(gh_select_frame_rate) {
     // Mode changes restore two fields per frame. Select one before the wait
     // so 0x30aee8 and moveMotion (0x157c7c) both use the game's half step.
     constexpr uint32_t fields_per_frame = 0x00747a09;
-    // SetEventFrame (0x30d168) can request a longer wait independently.
+    // SetEventFrame (0x30d168) / Sta::kEvent (in-game cutscene): stand down unconditionally even on the first
+    // event frame while 0x747a10 still holds 1 from the preceding 60 FPS frame.
     const bool event_wait = (ps2::mem::read32(ctx, 0x00747a84) & 0x20000000u) != 0;
-    const bool multi_field = event_wait && ps2::mem::read32(ctx, 0x00747a10) > 1;
     if (!gh_fps60_wanted()) {
 #ifdef PS2RECOMP_ANDROID
         // An event's wait (SetEventFrame) stays the game's; the rest catch up on a slow host (a phone).
@@ -19,7 +19,7 @@ EE_MID_HOOK(gh_select_frame_rate) {
 #endif
         return gh_fps60_off(ctx.rdram);
     }
-    gh_fps60_frame(ctx.rdram, multi_field ? 2 : 1); // writes fields_per_frame
+    gh_fps60_frame(ctx.rdram, event_wait ? 2 : 1); // writes fields_per_frame
 }
 
 // The vblank handler (0x30b258, `ld v1, GS_CSR`) only keeps FIELD (bit 13), which the scheduler flips at each
