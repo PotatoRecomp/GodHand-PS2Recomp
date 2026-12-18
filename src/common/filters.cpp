@@ -6,12 +6,33 @@
 #include <cstring>
 
 EE_MID_HOOK(gh_select_depth_filter) {
-    // The GS depth-to-alpha shuffle aliases VRAM as several pixel formats (PSMT8H).
-    // Separate HW render targets can't reproduce it. Mask only these two dispatches
-    // (0x08 at 0x002a0a70 -> sub_0029e8e0, and 0x4000 at 0x002a0a8c -> sub_002a39a8,
-    // its Sta::kEvent cutscene twin; both verified in SLUS_215.03), not the stored
-    // room flags or the other passes in Filter_main.
-    ctx.gpr[2].u64[0] &= ~uint64_t{0x4008};
+    // Every Filter_main (0x002A0940) pass except sub_0029F7D8 (0x0100, pure PSMCT32)
+    // writes a scratch HW RT (0x2800) and re-samples it as PSMT8H with a CLUT. Because
+    // separate HW render targets never write back to CPU VRAM, those passes sample stale
+    // VRAM in 64x32 page-swizzled blocks (e.g. sub_002A1BF8 sepia flashback in r205,
+    // verified in SLUS_215.03). Clear only the transient dispatch register at each
+    // r2-tested site without altering stored room flags.
+    ctx.gpr[2].u64[0] = 0;
+}
+
+EE_MID_HOOK(gh_skip_filter_r3) {
+    // Companion to gh_select_depth_filter for r3-tested dispatches in Filter_main:
+    // 0x002a0af8 (flags2 & 0x0004 -> sub_002A1640) and 0x002a0b40 (0x00747A24 & 0x20000
+    // -> sub_002A1BF8).
+    ctx.gpr[3].u64[0] = 0;
+}
+
+EE_MID_HOOK(gh_skip_filter_tone_map) {
+    // Clears transient flags 0x0400 (sepia) and 0x1000 (grayscale) at 0x002a0b2c before
+    // sub_002A1BF8; Filter_main falls through to 0x002a0b64 to reset +0x19AD8/+0x19ADA.
+    ctx.gpr[5].u64[0] &= ~uint64_t{0x1400};
+}
+
+EE_MID_HOOK(gh_skip_filter_prepare_source) {
+    // Sets the transient skip bit (0x1000) at 0x002a09a8 so gh_filter_prepare_source
+    // (sub_00299DE0) is skipped once all five of its PSMT8H consumers (0x0008, 0x0010,
+    // 0x0080, 0x4000, flags2 & 0x0002) are disabled.
+    ctx.gpr[3].u64[0] |= uint64_t{0x1000};
 }
 
 EE_MID_HOOK(gh_scale_bloom) {

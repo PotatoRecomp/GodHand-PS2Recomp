@@ -1140,6 +1140,28 @@ name = "gh_wait_frame_interrupt"
 address = 0x00201180
 name = "gh_dvd_check_wait"
 
+# Skip all PSMT8H VRAM-aliasing passes in Filter_main (0x002A0940, SLUS_215.03).
+# Leaves sub_0029F7D8 (0x0100, pure PSMCT32 motion blur) and gh_bloom untouched.
+[[hook]]
+address = 0x002a09a8
+name = "gh_skip_filter_prepare_source"
+
+[[hook]]
+address = 0x002a0a04
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0a1c
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0a38
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0a54
+name = "gh_select_depth_filter"
+
 [[hook]]
 address = 0x002a0a70
 name = "gh_select_depth_filter"
@@ -1147,6 +1169,34 @@ name = "gh_select_depth_filter"
 [[hook]]
 address = 0x002a0a8c
 name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0aa8
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0ac0
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0ad8
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0af8
+name = "gh_skip_filter_r3"
+
+[[hook]]
+address = 0x002a0b0c
+name = "gh_select_depth_filter"
+
+[[hook]]
+address = 0x002a0b2c
+name = "gh_skip_filter_tone_map"
+
+[[hook]]
+address = 0x002a0b40
+name = "gh_skip_filter_r3"
 
 [[hook]]
 address = 0x002e8f60
