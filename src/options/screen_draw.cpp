@@ -19,6 +19,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -57,6 +58,7 @@ namespace screen_draw
         std::vector<screen::Item> g_items;
         std::string g_strings;
         float g_wallAlpha = 0.0f, g_wallBright = 0.0f;
+        std::atomic<bool> g_active{false};
         int g_stale = 0;
         constexpr int kStaleLimit = 30; // presents without a new list: the screen went without clearing it
 
@@ -461,6 +463,7 @@ namespace screen_draw
         g_wallAlpha = wallAlpha;
         g_wallBright = wallBright;
         g_stale = 0;
+        g_active.store(!g_items.empty() || g_wallAlpha > 0.0f, std::memory_order_release);
     }
 
     void clear()
@@ -469,7 +472,10 @@ namespace screen_draw
         g_items.clear();
         g_strings.clear();
         g_wallAlpha = 0.0f;
+        g_active.store(false, std::memory_order_release);
     }
+
+    bool active() { return g_active.load(std::memory_order_acquire); }
 
     void draw()
     {
@@ -480,6 +486,7 @@ namespace screen_draw
         {
             g_items.clear();
             g_wallAlpha = 0.0f;
+            g_active.store(false, std::memory_order_release);
             return;
         }
         const ImVec2 size = ImGui::GetIO().DisplaySize;

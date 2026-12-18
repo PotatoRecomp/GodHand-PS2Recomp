@@ -92,5 +92,7 @@ const app::GameInfo app::kGame = {
         {"cheat_max_health_tension", "Max Health/Tension", "CHEATS", &cheats::kList[9].on, false},
         {"cheat_max_combo", "Max Combo", "CHEATS", &cheats::kList[10].on, false},
     },
+    .ui_active = screen_draw::active,
+    .game_frame_count = gh_game_frame_count,
 #endif
 };

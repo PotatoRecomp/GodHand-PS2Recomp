@@ -19,6 +19,8 @@ namespace screen_draw
     // EE thread: the items to draw over the backdrop at this alpha and brightness (0..1), or none.
     void set(const std::vector<screen::Item> &items, const std::string &strings, float wallAlpha, float wallBright);
     void clear();
+    // Lock-free hint: true when the overlay has items or backdrop to draw (skips ImGui work when false).
+    bool active();
     // UI thread, in an ImGui frame: the items over the whole window.
     void draw();
 }

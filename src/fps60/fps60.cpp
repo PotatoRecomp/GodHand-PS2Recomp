@@ -281,9 +281,11 @@ uint8_t paced(uint8_t* rdram, uint8_t want) {
     const auto now = clock::now();
     if (want != 1u) return last = now, behind = 0, want; // a cutscene: the game's own 30 FPS wait
     if (kamite::g_fps60 && kamite::game::rate::subStepAt(kamite::gameFrames(rdram) + 1u) != 0u) return 1u; // mid pair
-    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+    const double ms = (last.time_since_epoch().count() != 0)
+                          ? std::chrono::duration<double, std::milli>(now - last).count()
+                          : (2000.0 / 60.0);
     last = now;
-    if (ms < 100.0) behind = std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0);
+    behind = ms < 100.0 ? std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0) : 0.0;
     return behind > 8.0 ? 2u : 1u;
 }
 }
@@ -314,24 +316,53 @@ void gh_fps60_off(uint8_t* rdram) {
     g_paced = false;
 }
 
-// 60 FPS off on a host under 60 vblanks a second (a phone): the 30 FPS frame waits two vblanks, so the game ran
-// in slow motion. Held against the wall clock as paced() does: behind by more than half a vblank, the frame keeps
-// the 30 FPS step and waits one vblank. A host at 60 is never behind and keeps the game's own two.
-void gh_fps30_frame(uint8_t* rdram) {
+// 60 FPS off (when frame_skip is Auto) and in-game cutscenes on a host under 60 vblanks a second (a phone):
+// the 30 FPS frame waits two vblanks, so the game ran in slow motion. Gameplay and in-game cutscenes keep
+// separate pacing states so entering a cutscene never inherits gameplay lag/catch-up bursts ahead of ADX audio.
+void gh_fps30_frame(uint8_t* rdram, bool is_event, bool reset) {
     using namespace kamite;
     using clock = std::chrono::steady_clock;
-    static clock::time_point last;
-    static double behind = 0; // ms
+    constexpr double kPeriodMs = 2000.0 / 60.0;
+    struct Pace30State {
+        clock::time_point last{};
+        double behind = 0.0;
+        bool catching_up = false;
+    };
+    static Pace30State gp_state;
+    static Pace30State ev_state;
+    Pace30State& st = is_event ? ev_state : gp_state;
+    if (reset) {
+        st = {};
+    }
+    const double reset_ms = is_event ? 150.0 : 100.0;
+    const double max_err = is_event ? 20.0 : 22.0;
+    const double decay = is_event ? 2.0 : 3.0;
+    const double enter_ms = is_event ? 16.0 : 30.0;
+    const double exit_ms = is_event ? 2.0 : 4.0;
     const auto now = clock::now();
-    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
-    last = now;
-    behind = ms < 100.0 ? std::clamp(behind + ms - 2000.0 / 60.0, -16.0, 50.0) : 0.0;
+    const double ms = (st.last.time_since_epoch().count() != 0)
+                          ? std::chrono::duration<double, std::milli>(now - st.last).count()
+                          : kPeriodMs;
+    st.last = now;
+    if (ms >= reset_ms) {
+        st.behind = 0.0;
+        st.catching_up = false;
+    } else {
+        const double err = std::clamp(ms - kPeriodMs, -18.0, max_err);
+        if (!st.catching_up && ms <= kPeriodMs + 1.5) {
+            st.behind = std::max(0.0, st.behind - decay);
+        } else {
+            st.behind = std::clamp(st.behind + err, 0.0, 60.0);
+        }
+        if (!st.catching_up && st.behind >= enter_ms) st.catching_up = true;
+        else if (st.catching_up && st.behind <= exit_ms) st.catching_up = false;
+    }
     rateChange(rdram, g_step, 2u);
     syncEffectRate(rdram, g_step, 2u);
     g_step = 2, g_paced = true, g_fps60 = false;
     game::rate::setK(1u);
     if (!g_seqTick.empty()) flushSeqTick(rdram);
-    ram8(rdram, kFrameDivider) = behind > 8.0 ? 1u : 2u; // the wait; gh_fps60_step sets the step back to 2
+    ram8(rdram, kFrameDivider) = st.catching_up ? 1u : 2u; // the wait; gh_fps60_step sets the step back to 2
 }
 
 // After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).
