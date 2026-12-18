@@ -186,6 +186,9 @@ android {
                     new File(sdkDir, "android/assets"),
                     new File(gameRoot, "resources")
             ]
+            res.srcDirs += [
+                    new File(sdkDir, "android/res")
+            ]
         }
     }
 

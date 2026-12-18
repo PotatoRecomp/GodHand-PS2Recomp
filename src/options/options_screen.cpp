@@ -20,6 +20,7 @@ extern bool gh_tension_placable;
 #include "app/menu.h"
 #ifdef PS2RECOMP_ANDROID
 #include "android/android_host.h"
+#include "gpu/texture_dumper.h"
 #endif
 #include "core/input.h"
 #include "core/log.h"
@@ -187,6 +188,18 @@ namespace
     settings::Values g_values; // read as the screen opens, a change applied at once (or as its row is left)
     const settings::Setting *g_pending = nullptr; // a change applied when the cursor leaves its row (a rebuild)
     std::string g_pendingFrom;
+    bool g_saveDirty = false; // slider ticks apply live; disk save flushes on row leave, close, or 300ms idle
+    std::chrono::steady_clock::time_point g_saveAt{};
+    constexpr auto kSaveDebounce = std::chrono::milliseconds(300);
+
+    void flushSave()
+    {
+        if (!g_saveDirty)
+            return;
+        g_saveDirty = false;
+        std::lock_guard lock(app::UiLock());
+        app::Save();
+    }
 
 #ifndef PS2RECOMP_ANDROID
     constexpr const char *kDisplayModes[] = {"fullscreen", "borderless", "window"}; // app::DisplayMode's order
@@ -205,10 +218,11 @@ namespace
 
     void readValues()
     {
+        std::lock_guard lock(app::UiLock());
         const app::Settings &s = app::Get();
         const auto flag = [](bool on) { return std::string(on ? "1" : "0"); };
 #ifdef PS2RECOMP_ANDROID
-        g_values["Vibration"] = flag(*at(kVibration) != 0u && s.rumble);
+        g_values["Vibration"] = flag(s.rumble);
 #else
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
 #endif
@@ -218,27 +232,24 @@ namespace
 #ifdef PS2RECOMP_ANDROID
         g_values["TouchControls"] = std::to_string(std::min(s.touch_mode, 2u));
         {
-            constexpr int kStops[] = {20, 35, 50, 65, 80, 100};
-            const int pct = static_cast<int>(std::lround(std::clamp(s.touch_opacity, 0.15f, 1.0f) * 100.0f));
-            int best = kStops[3];
-            int bestDiff = 1000;
-            for (int v : kStops)
-                if (const int d = std::abs(v - pct); d < bestDiff)
-                    bestDiff = d, best = v;
-            g_values["TouchOpacity"] = std::to_string(best);
+            const int pct = std::clamp(static_cast<int>(std::lround(std::clamp(s.touch_opacity, 0.15f, 1.0f) * 100.0f)), 15, 100);
+            g_values["TouchOpacity"] = std::to_string(pct);
         }
         g_values["FloatingStick"] = flag(s.stick_floating);
         g_values["FrameSkip"] = std::to_string(std::min(s.frame_skip, 1u));
         {
-            const int rp = std::clamp(static_cast<int>(std::lround(static_cast<double>(s.render_percent) / 5.0)) * 5, 35, 150);
+            const int rp = std::clamp(static_cast<int>(s.render_percent), 35, 150);
             g_values["RenderResolution"] = std::to_string(rp);
         }
         g_values["DynamicResolution"] = flag(s.dynamic_resolution);
         g_values["FilterMode"] = std::to_string(std::min(s.filter_mode, 3u));
         g_values["AntiAliasing"] = std::to_string(std::min(s.anti_aliasing, 6u));
+        g_values["CustomTextures"] = flag(s.custom_textures);
+        g_values["DumpTextures"] = flag(s.dump_textures);
+        g_values["MaxTextureSize"] = std::to_string(s.texture_max_size == 1024u ? 1024u : (s.texture_max_size == 512u ? 512u : 0u));
         g_values["DebugOverlay"] = std::to_string(std::min(s.debug_overlay, 2u));
         {
-            const int vol = std::clamp(static_cast<int>(std::lround(static_cast<double>(s.audio_volume) * 20.0)) * 5, 0, 100);
+            const int vol = std::clamp(static_cast<int>(std::lround(std::clamp(s.audio_volume, 0.0f, 1.0f) * 100.0f)), 0, 100);
             g_values["AudioVolume"] = std::to_string(vol);
         }
         g_values["AudioMute"] = flag(s.audio_muted);
@@ -260,7 +271,7 @@ namespace
     }
 
     // A changed setting takes effect: the SDK's (saved with its settings) or the game's (in its save data).
-    void apply(ps2::CpuContext &c, const settings::Setting &setting)
+    void apply(ps2::CpuContext &c, const settings::Setting &setting, bool saveNow = true, bool applyHost = true)
     {
         const std::string id = setting.id, value = settings::value(g_values, setting);
         const bool on = value == "1";
@@ -271,8 +282,12 @@ namespace
 #ifdef PS2RECOMP_ANDROID
             std::lock_guard lock(app::UiLock());
             app::Get().rumble = on;
-            ps2::android_host::ApplySettings();
-            app::Save();
+            if (applyHost)
+                ps2::android_host::ApplySettings();
+            if (saveNow)
+                app::Save();
+            else
+                g_saveDirty = true, g_saveAt = std::chrono::steady_clock::now();
 #endif
         }
         else if (id == "EnemyLifeGauge" && valid(save, kSaveStateBits + 2u))
@@ -318,6 +333,22 @@ namespace
                 s.filter_mode = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 3));
             else if (id == "AntiAliasing")
                 s.anti_aliasing = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 6));
+            else if (id == "CustomTextures")
+            {
+                const bool changed = (s.custom_textures != on);
+                s.custom_textures = on;
+                if (changed)
+                    ps2::gpu::TextureStore::instance().notify_settings_changed();
+            }
+            else if (id == "DumpTextures")
+                s.dump_textures = on;
+            else if (id == "MaxTextureSize")
+            {
+                const int raw = std::atoi(value.c_str());
+                const uint32_t sz = (raw == 1024) ? 1024u : (raw == 512 ? 512u : 0u);
+                s.texture_max_size = sz;
+                ps2::gpu::TextureStore::instance().set_max_texture_size(sz);
+            }
             else if (id == "DebugOverlay")
                 s.debug_overlay = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 2));
             else if (id == "AudioVolume")
@@ -346,9 +377,15 @@ namespace
             else if (cheats::Cheat *cheat = cheats::find(setting.id))
                 cheat->on = on;
 #ifdef PS2RECOMP_ANDROID
-            ps2::android_host::ApplySettings();
+            if (applyHost)
+                ps2::android_host::ApplySettings();
+#else
+            (void)applyHost;
 #endif
-            app::Save();
+            if (saveNow)
+                g_saveDirty = false, app::Save();
+            else
+                g_saveDirty = true, g_saveAt = std::chrono::steady_clock::now();
         }
         LOGI("options: %s = %s", setting.id, value.c_str());
     }
@@ -357,20 +394,21 @@ namespace
     {
         if (const settings::Setting *s = std::exchange(g_pending, nullptr); s && settings::value(g_values, *s) != g_pendingFrom)
             apply(c, *s);
+        flushSave();
     }
 
-    bool commit(ps2::CpuContext &c, const settings::Setting &s, const std::string &before, const std::string &value)
+    bool commit(ps2::CpuContext &c, const settings::Setting &s, const std::string &before, const std::string &value, bool saveNow = true)
     {
         settings::write(g_values, s, value);
         if (!s.applyOnLeave)
-            apply(c, s);
+            apply(c, s, saveNow);
         else if (g_pending != &s)
             g_pending = &s, g_pendingFrom = before;
         return true;
     }
 
-    // Left / right (dir) or OK on a page's row: ON is on the left; choices shown in a row stop at their ends, < value >
-    // lists go round.
+    // Left / right (dir) or OK on a page's row: ON is on the left; sliders clamp at their ends (no wrap); choices
+    // shown in a row stop at their ends, < value > lists go round.
     bool change(ps2::CpuContext &c, const PageData &d, int row, int dir, bool ok)
     {
         if (row < 0 || row >= static_cast<int>(d.rows.size()) || !d.setting[static_cast<size_t>(row)])
@@ -378,12 +416,43 @@ namespace
         const settings::Setting &s = *d.setting[static_cast<size_t>(row)];
         const std::string before = settings::value(g_values, s);
         std::string value;
+        bool saveNow = true;
         if (s.kind == settings::Kind::Toggle)
         {
             const bool now = settings::on(g_values, s), next = ok ? !now : dir < 0;
             if (next == now)
                 return false;
             value = next ? "1" : "0";
+        }
+        else if (s.kind == settings::Kind::Slider)
+        {
+            if (!s.values || s.valueCount <= 0)
+                return false;
+            const int now = std::atoi(before.c_str());
+            const int step = ok ? 1 : dir;
+            int target = now;
+            if (step < 0)
+            {
+                for (int i = s.valueCount - 1; i >= 0; --i)
+                    if (s.values[i] < now)
+                    {
+                        target = s.values[i];
+                        break;
+                    }
+            }
+            else if (step > 0)
+            {
+                for (int i = 0; i < s.valueCount; ++i)
+                    if (s.values[i] > now)
+                    {
+                        target = s.values[i];
+                        break;
+                    }
+            }
+            if (target == now)
+                return false;
+            value = std::to_string(target);
+            saveNow = false; // apply live; save on row leave, close, or idle debounce
         }
         else
         {
@@ -395,10 +464,10 @@ namespace
                 return false;
             value = s.choices[next].value;
         }
-        return commit(c, s, before, value);
+        return commit(c, s, before, value, saveNow);
     }
 
-    // Whether Left has nowhere further to go on a page's row: a toggle on ON, choices in a row on the first.
+    // Whether Left has nowhere further to go on a page's row: a toggle on ON, a slider at its minimum, choices in a row on the first.
     bool atLeftEnd(const PageData &d, int row)
     {
         if (row < 0 || row >= static_cast<int>(d.rows.size()) || d.rows[static_cast<size_t>(row)].header)
@@ -408,20 +477,32 @@ namespace
             return true;
         if (s->kind == settings::Kind::Toggle)
             return settings::on(g_values, *s);
+        if (s->kind == settings::Kind::Slider)
+            return !s->values || s->valueCount <= 0 || std::atoi(settings::value(g_values, *s).c_str()) <= s->values[0];
         return !s->gameList && s->choiceCount <= 3 && settings::choiceIndex(*s, settings::value(g_values, *s)) == 0;
     }
 
     void restoreDefaults(ps2::CpuContext &c)
     {
         g_pending = nullptr;
+        bool any = false;
         for (size_t i = 0; i < settings::kSettingCount; ++i)
         {
             const settings::Setting &s = settings::kSettings[i];
             if (settings::value(g_values, s) != s.fallback)
             {
                 settings::write(g_values, s, s.fallback);
-                apply(c, s);
+                apply(c, s, false, false);
+                any = true;
             }
+        }
+        if (any)
+        {
+#ifdef PS2RECOMP_ANDROID
+            std::lock_guard lock(app::UiLock());
+            ps2::android_host::ApplySettings();
+#endif
+            flushSave();
         }
     }
 
@@ -778,8 +859,10 @@ namespace
         callGuest(c, kIdTrans, {self});
         g_aspect = std::clamp(windowAspect(), 1.0f, 4.0f);
         const float backdrop = valid(s.backdrop, kEntSize) ? static_cast<float>(*at(s.backdrop + kEntColour + 3u)) / 128.0f : 1.0f;
+        if (g_saveDirty && std::chrono::steady_clock::now() - g_saveAt >= kSaveDebounce)
+            flushSave();
 #ifdef PS2RECOMP_ANDROID
-        if (!g_pending)
+        if (!g_pending && !g_saveDirty)
             readValues(); // stay synced if the Android sidebar menu was edited while paused here
 #endif
         sendOverlay(N, s, std::min(backdrop, 1.0f), screenFade());

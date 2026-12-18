@@ -150,13 +150,22 @@ namespace kamite::options_pages
             case settings::Kind::Slider:
             {
                 const int now = std::atoi(value.c_str());
-                int best = 0;
-                for (int v = 1; v < s.valueCount; ++v)
-                    if (std::abs(s.values[v] - now) < std::abs(s.values[best] - now))
-                        best = v;
-                row.values = s.values;
-                row.valueCount = s.valueCount;
-                row.choice = best;
+                std::vector<int> stops(s.values, s.values + s.valueCount);
+                // Preserve exact intermediate values (e.g. continuous slider in Android sidebar) without visual snapping.
+                if (std::find(stops.begin(), stops.end(), now) == stops.end())
+                {
+                    stops.push_back(now);
+                    std::sort(stops.begin(), stops.end());
+                    d.valueLists.push_back(std::move(stops));
+                    row.values = d.valueLists.back().data();
+                    row.valueCount = static_cast<int>(d.valueLists.back().size());
+                }
+                else
+                {
+                    row.values = s.values;
+                    row.valueCount = s.valueCount;
+                }
+                row.choice = static_cast<int>(std::find(row.values, row.values + row.valueCount, now) - row.values);
                 row.unit = s.unit;
                 break;
             }
