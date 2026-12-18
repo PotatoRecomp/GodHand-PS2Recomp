@@ -6,10 +6,12 @@
 #include <cstring>
 
 EE_MID_HOOK(gh_select_depth_filter) {
-    // The GS depth-to-alpha shuffle aliases VRAM as several pixel formats.
-    // Separate PC render targets can't reproduce it. Mask only this dispatch,
-    // not the stored room flags or the other passes in Filter_main.
-    ctx.gpr[2].u64[0] &= ~uint64_t{0x08};
+    // The GS depth-to-alpha shuffle aliases VRAM as several pixel formats (PSMT8H).
+    // Separate HW render targets can't reproduce it. Mask only these two dispatches
+    // (0x08 at 0x002a0a70 -> sub_0029e8e0, and 0x4000 at 0x002a0a8c -> sub_002a39a8,
+    // its Sta::kEvent cutscene twin; both verified in SLUS_215.03), not the stored
+    // room flags or the other passes in Filter_main.
+    ctx.gpr[2].u64[0] &= ~uint64_t{0x4008};
 }
 
 EE_MID_HOOK(gh_scale_bloom) {

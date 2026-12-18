@@ -1145,6 +1145,10 @@ address = 0x002a0a70
 name = "gh_select_depth_filter"
 
 [[hook]]
+address = 0x002a0a8c
+name = "gh_select_depth_filter"
+
+[[hook]]
 address = 0x002e8f60
 name = "gh_scale_bloom"
 
