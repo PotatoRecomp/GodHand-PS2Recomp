@@ -1191,6 +1191,31 @@ name = "gh_cheat_enemy_damage"
 address = 0x0028ed3c
 name = "gh_cheat_dizzy"
 
+# Double God Hand cheat (SLUS_215.03): bit 0 of cCoreSaveData +0xAE (mCostumeNo) + r801 +25% tension gain.
+[[hook]]
+address = 0x001fc0b8
+name = "gh_cheat_costume_get"
+
+[[hook]]
+address = 0x001fc0e4
+name = "gh_cheat_costume_set"
+
+[[hook]]
+address = 0x001fc110
+name = "gh_cheat_costume_sync"
+
+[[hook]]
+address = 0x002a6088
+name = "gh_cheat_costume_latch"
+
+[[hook]]
+address = 0x0030d7d8
+name = "gh_cheat_costume_init"
+
+[[hook]]
+address = 0x002a9a38
+name = "gh_cheat_double_gh_tension"
+
 # Sony PS2 SDK & middleware symbols resolved for HLE
 [symbols]
 sceSifInitRpc = 0x003b2900

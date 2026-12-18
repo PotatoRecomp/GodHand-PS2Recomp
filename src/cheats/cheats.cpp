@@ -24,6 +24,7 @@ Cheat kList[] = {
     {"CheatMaxGold", "cheat_max_gold", false},
     {"CheatMaxHealthTension", "cheat_max_health_tension", false},
     {"CheatMaxCombo", "cheat_max_combo", false},
+    {"CheatDoubleGodHand", "cheat_double_god_hand", false},
 };
 const int kCount = static_cast<int>(std::size(kList));
 
@@ -36,11 +37,15 @@ Cheat* find(const char* id) {
 
 namespace {
 using cheats::kList;
-enum { kGod, kInvincible, kOneHit, kNoDeath, kDizzy, kFreeGh, kReels, kTechniques, kGold, kHpTp, kCombo };
+enum { kGod, kInvincible, kOneHit, kNoDeath, kDizzy, kFreeGh, kReels, kTechniques, kGold, kHpTp, kCombo, kDoubleGh };
 bool on(int i) { return kList[i].on; }
 
 constexpr uint32_t kPlayerObj = 0x747A94;            // GameWork +0x5F4
+constexpr uint32_t kRoom = 0x747A50;                 // GameWork +0x5B0 (u16; 0x0801 = Angra, 0x0806 = Azel tower top)
 constexpr uint32_t kDbgWords = 0x747A2C;             // GameWork +0x58C: the preview's DBG group, words 0..3
+constexpr uint32_t kCoreSave = 0x569B70;             // pointer to static 0x14A0-byte cCoreSaveData (0x5686D0)
+constexpr uint32_t kCostumeNo = 0xAE;                // cCoreSaveData +0xAE (u8): even 0/2/4/6 normal, odd 1/3/5/7 double
+constexpr uint32_t kPrevCostumeNo = 0xAF;            // cCoreSaveData +0xAF (u8): last loaded costume archive
 constexpr uint32_t kEnemyList = 0x5864F0 + 0x500;    // cEmManage: the first used slot {+4 next, +8 object}
 constexpr uint32_t kHpMax = 0x548, kHp = 0x54A;      // cGameObj: shorts
 
@@ -56,6 +61,7 @@ constexpr DbgBit kDbgBits[] = {
     {2, 0x01000000, kCombo},       // WAZA_COMBO_MAX: combo length 6 (into the save)
 };
 uint32_t g_forced[4] = {};  // the bits we set, so unticking clears only ours
+bool g_doubleGhActive = false;  // latched only at plXX.dat load sites so toggling mid-room never mismatches meshes/VFX
 
 bool inRam(uint32_t a, uint32_t size) { a &= 0x1FFFFFFF; return a >= 0x100000 && a + size <= 0x2000000; }
 template <class T> T rd(const uint8_t* ram, uint32_t a) { T v; std::memcpy(&v, ram + (a & 0x1FFFFFF), sizeof v); return v; }
@@ -123,4 +129,54 @@ EE_MID_HOOK(gh_cheat_enemy_damage) {
 EE_MID_HOOK(gh_cheat_dizzy) {
     const uint32_t obj = ctx.gpr[4].u32[0];
     if (on(kDizzy) && ctx.gpr[5].s32[0] > 0 && inRam(obj, 0x600)) wr<uint32_t>(ctx.rdram, obj + 0x5B4, 100000);
+}
+
+// Double God Hand (SLUS_215.03): latch when sub_0030D5C8 (0x30D7D8) initially picks a plXX.dat archive.
+EE_MID_HOOK(gh_cheat_costume_init) {
+    g_doubleGhActive = on(kDoubleGh);
+}
+
+// Room transition sub_002A5EC0 (0x2A6088, before getCostumeNo/getPrevCostumeNo): latch and invalidate +0xAF when the
+// toggle flipped so a player archive loaded on the title screen without updating +0xAF is still reloaded.
+EE_MID_HOOK(gh_cheat_costume_latch) {
+    const bool want = on(kDoubleGh);
+    const bool changed = (want != g_doubleGhActive);
+    g_doubleGhActive = want;
+    if (changed) {
+        const uint32_t data = rd<uint32_t>(ctx.rdram, kCoreSave);
+        if (inRam(data, 0xB0)) wr<uint8_t>(ctx.rdram, data + kPrevCostumeNo, 0xFFu);
+    }
+}
+
+// getCostumeNo__9cCoreSave (0x1FC0B8, before `jr ra`): return the odd Double God Hand twin while active.
+// $a0 holds the dereferenced cCoreSaveData pointer (0 if uninitialized); $v0 holds +0xAE.
+EE_MID_HOOK(gh_cheat_costume_get) {
+    if (g_doubleGhActive && ctx.gpr[4].u32[0] != 0 && ctx.gpr[2].u64[0] < 8u) ctx.gpr[2].u64[0] |= 1ull;
+}
+
+// setCostumeNo__9cCoreSaveUc (0x1FC0E4, before copying +0xAE): r806.rel only maps even 0/2/4/6 -> 1/3/5/7 before
+// jumping to Angra and falls through to 1 for odd values; keep the player's base costume intact.
+EE_MID_HOOK(gh_cheat_costume_set) {
+    if (!g_doubleGhActive || rd<uint16_t>(ctx.rdram, kRoom) != 0x0806u) return;
+    const uint32_t data = ctx.gpr[6].u32[0];
+    if ((ctx.gpr[5].u32[0] & 0xFFu) == 1u && inRam(data, 0xB0)) {
+        const uint8_t cur = rd<uint8_t>(ctx.rdram, data + kCostumeNo);
+        if (cur < 8u && (cur & ~1u) != 0u) ctx.gpr[5].u64[0] = static_cast<uint64_t>((cur & ~1u) | 1u);
+    }
+}
+
+// sub_001FC100 (0x1FC110, between storing +0xAE and +0xAF): keep +0xAE even so saving never writes the cheat bit,
+// while letting +0xAF keep the loaded odd ID so sub_002A5EC0 skips redundant reloads. Skip in r801 (Angra).
+EE_MID_HOOK(gh_cheat_costume_sync) {
+    if (!g_doubleGhActive) return;
+    const uint32_t data = ctx.gpr[3].u32[0];
+    const uint32_t val = ctx.gpr[5].u32[0] & 0xFFu;
+    if ((val & 1u) && val < 8u && inRam(data, 0xB0) && rd<uint16_t>(ctx.rdram, kRoom) != 0x0801u)
+        wr<uint8_t>(ctx.rdram, data + kCostumeNo, static_cast<uint8_t>(val & ~1u));
+}
+
+// AddHeatGage__8cHeatSysfUi (0x2A9A38, before `bnel v1, a0`): reuse r801's +25% (1.25f) tension gain branch so it
+// never stacks in r801. $v1 (gpr[3]) is GameWork.room (dead after the branch); $a0 (gpr[4]) is 0x0801.
+EE_MID_HOOK(gh_cheat_double_gh_tension) {
+    if (on(kDoubleGh)) ctx.gpr[3].u64[0] = ctx.gpr[4].u64[0];
 }

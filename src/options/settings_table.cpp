@@ -174,6 +174,7 @@ namespace kamite::settings
         toggle(Tab::Gameplay, "Cheats", "Max Gold", "Gold at 999,999.\nWritten into your save data!", "CheatMaxGold", false),
         toggle(Tab::Gameplay, "Cheats", "Max Health & Tension", "Health and tension upgrades at max.\nWritten into your save data!", "CheatMaxHealthTension", false),
         toggle(Tab::Gameplay, "Cheats", "Max Combo", "Longest combo string.\nWritten into your save data!", "CheatMaxCombo", false),
+        toggle(Tab::Gameplay, "Cheats", "Double God Hand", "Both God Hands & +25% tension gain.\nModel updates on next room load.", "CheatDoubleGodHand", false),
 
         // ---- Sound ----------------------------------------------------------------------------------------------
         choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
