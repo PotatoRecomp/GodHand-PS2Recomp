@@ -61,6 +61,11 @@ namespace kamite::settings
         // The game's own (its OPTIONS > SOUND: 0 mono, 1 stereo, 2 Pro Logic II).
         constexpr Choice kSoundModes[] = {{"mono", "Mono", "MONO"}, {"stereo", "Stereo", "STEREO"},
                                           {"prologic2", "Dolby Pro Logic II", "PRO LOGIC II"}};
+        constexpr Choice kCostumes[] = {{"0", "Default (save)", "DEFAULT"},
+                                        {"1", "Original", "ORIGINAL"},
+                                        {"2", "Devil Hand", "DEVIL HAND"},
+                                        {"3", "Karate", "KARATE"},
+                                        {"4", "Carnival", "CARNIVAL"}};
 
         constexpr Setting base(const char *id, Tab tab, const char *category, const char *name, const char *description,
                                const char *fallback, Kind kind)
@@ -183,6 +188,7 @@ namespace kamite::settings
         toggle(Tab::Gameplay, "Cheats", "Max Health & Tension", "Health and tension upgrades at max.\nWritten into your save data!", "CheatMaxHealthTension", false),
         toggle(Tab::Gameplay, "Cheats", "Max Combo", "Longest combo string.\nWritten into your save data!", "CheatMaxCombo", false),
         toggle(Tab::Gameplay, "Cheats", "Double God Hand", "Both God Hands & +25% tension gain.\nModel updates on next room load.", "CheatDoubleGodHand", false),
+        gameList(choice(Tab::Gameplay, "Cheats", "Costume", "Override Gene's outfit (pair with Double God Hand for twin).\nModel updates on next room load.", "CheatCostume", "0", kCostumes)),
 
         // ---- Sound ----------------------------------------------------------------------------------------------
 #ifdef PS2RECOMP_ANDROID

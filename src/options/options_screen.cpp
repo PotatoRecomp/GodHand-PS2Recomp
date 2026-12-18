@@ -75,7 +75,7 @@ namespace
 
     enum class Action : uint8_t
     {
-        Controls, Display, Graphics, Interface, Gameplay, Sound, LoadGame, ResetGame, Restore, Exit,
+        Controls, Display, Graphics, Interface, Gameplay, Sound, Credits, LoadGame, ResetGame, Restore, Exit,
     };
     using Row = options_overlay::Row;
     // Rearmed's rows and help (PRESETS, DEBUG SETTINGS and CREDITS left out: this port has none of them yet).
@@ -103,6 +103,7 @@ namespace
     constexpr Row kInterfaceText{"INTERFACE", "HUD options & button prompts."};
     constexpr Row kGameplayText{"GAMEPLAY", "Framerate & optional gameplay enhancements."};
     constexpr Row kSoundText{"SOUND", "Sound mode & volume levels."};
+    constexpr Row kCreditsText{"CREDITS", "Support the project & join the\nPotato Recomp community."};
     constexpr Row kLoadText{"LOAD GAME", "Select a save file and\nrestart the game."};
     constexpr Row kResetText{"RESET GAME", "Return to title screen"};
     constexpr Row kRestoreText{"RESTORE DEFAULTS", "Set every option back to\nits default."};
@@ -112,13 +113,14 @@ namespace
     constexpr const char *kRestoreQuestion = "Set every option back to its default?";
 
     constexpr Row kPauseText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
-                                  kSoundText,    kLoadText,    kResetText,    kRestoreText,   kExitText};
+                                  kSoundText,    kCreditsText, kLoadText,     kResetText,     kRestoreText,  kExitText};
     constexpr Action kPauseActions[] = {Action::Controls, Action::Display,  Action::Graphics,  Action::Interface, Action::Gameplay,
-                                        Action::Sound,    Action::LoadGame, Action::ResetGame, Action::Restore,   Action::Exit};
+                                        Action::Sound,    Action::Credits,  Action::LoadGame,  Action::ResetGame, Action::Restore,
+                                        Action::Exit};
     constexpr Row kTitleText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText,
-                                  kGameplayText, kSoundText,   kRestoreText,  kExitText};
+                                  kGameplayText, kSoundText,   kCreditsText,  kRestoreText,  kExitText};
     constexpr Action kTitleActions[] = {Action::Controls, Action::Display, Action::Graphics, Action::Interface,
-                                        Action::Gameplay, Action::Sound,   Action::Restore,  Action::Exit};
+                                        Action::Gameplay, Action::Sound,   Action::Credits,  Action::Restore,  Action::Exit};
 
     struct Kind
     {
@@ -267,6 +269,7 @@ namespace
         g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
         for (int i = 0; i < cheats::kCount; ++i)
             g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
+        g_values["CheatCostume"] = std::to_string(std::min(cheats::g_costume, 4u));
         g_values["SoundMode"] = kSoundModes[std::min(rd<uint32_t>(kSoundMode), 2u)];
     }
 
@@ -374,6 +377,8 @@ namespace
                 gh_tension_placable = on;
             else if (id == "MenuLayout")
                 gh_menu_stretch = value == "stretch";
+            else if (id == "CheatCostume")
+                cheats::g_costume = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 4));
             else if (cheats::Cheat *cheat = cheats::find(setting.id))
                 cheat->on = on;
 #ifdef PS2RECOMP_ANDROID
@@ -526,6 +531,7 @@ namespace
     };
     TitleSwitch g_titleSwitch;
     PageData g_page;
+    std::vector<const char *> g_creditUrls;
     float g_aspect = 16.0f / 9.0f;
 
     Screen &screenOf(int kind, uint32_t self)
@@ -536,9 +542,67 @@ namespace
         return s;
     }
 
-    bool isCategory(Action a) { return a <= Action::Sound; }
+    struct CreditLink
+    {
+        const char *section;
+        const char *label;
+        const char *help;
+        const char *url;
+    };
+    constexpr CreditLink kCredits[] = {
+        {"SUPPORT", "DONATE (SOCIABUZZ)", "Support Potato Recomp development.\nhttps://sociabuzz.com/chizuui/tribe",
+         "https://sociabuzz.com/chizuui/tribe"},
+        {"COMMUNITY", "DISCORD POTATO RECOMP", "Join the Potato Recomp Discord server.\nhttps://discord.gg/QUMGWeJDbr",
+         "https://discord.gg/QUMGWeJDbr"},
+        {"COMMUNITY", "TELEGRAM CHAT", "Indonesia Recomp Community group chat.\nhttps://t.me/indonesiarecompcomunity",
+         "https://t.me/indonesiarecompcomunity"},
+        {"COMMUNITY", "TELEGRAM CHANNEL", "Official Potato Recomp news & releases.\nhttps://t.me/potatorecomp",
+         "https://t.me/potatorecomp"},
+    };
+
+    void buildCreditsPage(PageData &d)
+    {
+        d = PageData{};
+        g_creditUrls.clear();
+        d.name = "CREDITS";
+        const char *section = nullptr;
+        for (const CreditLink &link : kCredits)
+        {
+            if (!section || std::strcmp(section, link.section) != 0)
+            {
+                section = link.section;
+                options_overlay::PageRow header;
+                header.name = section;
+                header.header = true;
+                d.rows.push_back(header);
+                d.setting.push_back(nullptr);
+                g_creditUrls.push_back(nullptr);
+            }
+            options_overlay::PageRow row;
+            row.name = link.label;
+            row.help = link.help;
+            d.choiceLists.push_back({"OPEN"});
+            row.choices = d.choiceLists.back().data();
+            row.choiceCount = 1;
+            row.choice = 0;
+            d.rows.push_back(row);
+            d.setting.push_back(nullptr);
+            g_creditUrls.push_back(link.url);
+        }
+        d.page.name = d.name.c_str();
+        d.page.rows = d.rows.data();
+        d.page.rowCount = static_cast<int>(d.rows.size());
+    }
+
+    bool isCategory(Action a) { return a <= Action::Credits; }
     settings::Tab tabOf(Action a) { return static_cast<settings::Tab>(a); } // the categories are in the tabs' order
-    void buildPage(PageData &d, Action a) { options_pages::buildPage(d, tabOf(a), g_values, g_aspect); }
+    void buildPage(PageData &d, Action a)
+    {
+        if (a == Action::Credits)
+            buildCreditsPage(d);
+        else
+            options_pages::buildPage(d, tabOf(a), g_values, g_aspect);
+    }
     bool splitView() { return g_aspect >= options_overlay::kSplitAspect; }
 
     void scrollToCursor(Screen &s, const PageData &d)
@@ -614,6 +678,15 @@ namespace
             {
                 s.pageCursor = next;
                 sound(c, kSeMove);
+            }
+        }
+        else if (k.actions[s.row] == Action::Credits && (pressed & kOk) && !(pressed & kCancel))
+        {
+            if (s.pageCursor >= 0 && static_cast<size_t>(s.pageCursor) < g_creditUrls.size() &&
+                g_creditUrls[static_cast<size_t>(s.pageCursor)])
+            {
+                sound(c, kSeOk);
+                app::OpenUrl(g_creditUrls[static_cast<size_t>(s.pageCursor)]);
             }
         }
         else if ((pressed & kOk) && change(c, g_page, s.pageCursor, 1, true))
@@ -907,7 +980,7 @@ namespace options_screen
             };
             constexpr Letters kLetters[] = {{"options", 278.1f, 2188.9f},  {"controls", 58.0f, 2409.0f}, {"display", 320.1f, 2140.9f},
                                             {"graphics", 116.0f, 2349.0f}, {"interface", 30.0f, 2435.0f}, {"gameplay", 56.0f, 2407.0f},
-                                            {"sound", 478.2f, 1990.8f}};
+                                            {"sound", 478.2f, 1990.8f},    {"credits", 295.0f, 2171.0f}};
             for (const Letters &l : kLetters)
                 options_overlay::setTitleLetters(l.name, l.left, l.right);
             g_confirmArt[0] = res("prompts/PS3_Cross.png");
@@ -921,7 +994,7 @@ namespace options_screen
             screen_draw::setBackdrop(res("options/wall.jpg"));
             // Each picture at about the share of the screen's height it is drawn at (no mipmaps: no shimmer smaller).
             constexpr float kTitle = 535.0f / 8.72f / 448.0f;
-            for (const char *name : {"options", "controls", "display", "graphics", "interface", "gameplay", "sound"})
+            for (const char *name : {"options", "controls", "display", "graphics", "interface", "gameplay", "sound", "credits"})
             {
                 screen_draw::wantPicture(res("options/title_") + name + ".png", kTitle);
                 if (std::strcmp(name, "options") != 0)

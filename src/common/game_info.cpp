@@ -59,6 +59,7 @@ const app::GameInfo app::kGame = {
         {"cheat_max_health_tension", &cheats::kList[9].on, nullptr},
         {"cheat_max_combo", &cheats::kList[10].on, nullptr},
         {"cheat_double_god_hand", &cheats::kList[11].on, nullptr},
+        {"cheat_costume", nullptr, &cheats::g_costume},
     },
     .load = app::keys::Load,
     .save = app::keys::Save,
@@ -93,6 +94,9 @@ const app::GameInfo app::kGame = {
         {"cheat_max_health_tension", "Max Health/Tension", "CHEATS", &cheats::kList[9].on, false},
         {"cheat_max_combo", "Max Combo", "CHEATS", &cheats::kList[10].on, false},
         {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[11].on, false},
+    },
+    .choices = {
+        {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
     },
     .ui_active = screen_draw::active,
     .game_frame_count = gh_game_frame_count,
