@@ -1220,6 +1220,11 @@ name = "gh_tension_r2_end"
 address = 0x001244cc
 name = "gh_tension_r2_phase"
 
+# Allow D-pad UP/DOWN to spin the God Reel (src/gameplay/roulette.cpp, SLUS_215.03 cCockRoulette).
+[[hook]]
+address = 0x00145898
+name = "gh_roulette_dpad"
+
 # God Hand: Rearmed's cheats (src/cheats).
 [[hook]]
 address = 0x0030adf8
