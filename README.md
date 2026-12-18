@@ -45,7 +45,7 @@ Run these commands in PowerShell. The SDK revision matters: `sdk.patch` contains
 git clone https://github.com/PotatoRecomp/GodHand-PS2Recomp.git
 cd GodHand-PS2Recomp
 git clone https://github.com/PotatoRecomp/PS2-ELFRecomp.git sdk
-git -C sdk switch --detach 15b1551c9084b2aa1434a62c1adcf026a008a873
+git -C sdk switch --detach 209ffe9f818f7fa11c426aad05014d0826a7947c
 git -C sdk apply --index ../sdk.patch
 mkdir assets
 ```

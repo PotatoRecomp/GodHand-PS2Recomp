@@ -135,6 +135,14 @@ android {
                 if (new File(cachedImgui, "imgui.h").exists()) {
                     cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_IMGUI=${cachedImgui.absolutePath.replace('\\', '/')}")
                 }
+                def cachedChdr = new File(localDepsDir, "libchdr-src")
+                if (new File(cachedChdr, "CMakeLists.txt").exists()) {
+                    cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_LIBCHDR=${cachedChdr.absolutePath.replace('\\', '/')}")
+                }
+                def cachedStb = new File(localDepsDir, "stb-src")
+                if (new File(cachedStb, "stb_image.h").exists()) {
+                    cmakeArgs.add("-DFETCHCONTENT_SOURCE_DIR_STB=${cachedStb.absolutePath.replace('\\', '/')}")
+                }
                 // OFF passes nothing: the same cmake arguments, so the same .cxx cache, as a build before PGO.
                 if (pgoMode != "OFF") {
                     cmakeArgs.add("-DPS2_PGO_MODE=${pgoMode}")
