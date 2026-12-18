@@ -16,7 +16,7 @@ namespace {
 constexpr float kCamera = 0.93333334f; // 0x3F6EEEEF, the PS2's camera width (0x30B8F0)
 constexpr uint32_t kCameraStore = 0x586B88u, kRamMask = 0x1FFFFFFu;
 
-float wider() { return hud::picture4_3() ? 1.0f : app::OutputAspect() / (4.0f / 3.0f); }
+float wider() { return hud::menuActive() ? 1.0f : app::OutputAspect() / (4.0f / 3.0f); }
 
 // The value a replaced lui/ori leaves in $at.
 bool loadAt(ps2::CpuContext& ctx, float value) {

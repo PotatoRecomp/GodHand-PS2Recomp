@@ -203,7 +203,8 @@ void setRegion(const uint8_t* rdram, uint32_t key) {
 } // namespace
 
 namespace hud {
-bool picture4_3() { return !gh_menu_stretch && g_menuAspect.load(std::memory_order_relaxed); }
+bool menuActive() { return g_menuAspect.load(std::memory_order_relaxed); }
+bool picture4_3() { return !gh_menu_stretch && menuActive(); }
 void claimOwnScreen() { g_ownClaimed = true; }
 } // namespace hud
 
