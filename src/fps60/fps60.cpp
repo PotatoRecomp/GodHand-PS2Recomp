@@ -327,6 +327,7 @@ void gh_fps30_frame(uint8_t* rdram, bool is_event, bool reset) {
         clock::time_point last{};
         double behind = 0.0;
         bool catching_up = false;
+        uint8_t cooldown = 0;
     };
     static Pace30State gp_state;
     static Pace30State ev_state;
@@ -334,11 +335,12 @@ void gh_fps30_frame(uint8_t* rdram, bool is_event, bool reset) {
     if (reset) {
         st = {};
     }
-    const double reset_ms = is_event ? 150.0 : 100.0;
-    const double max_err = is_event ? 20.0 : 22.0;
+    const double reset_ms = is_event ? 350.0 : 100.0;
+    const double max_err = is_event ? 120.0 : 22.0;
+    const double max_behind = is_event ? 120.0 : 60.0;
     const double decay = is_event ? 2.0 : 3.0;
-    const double enter_ms = is_event ? 16.0 : 30.0;
-    const double exit_ms = is_event ? 2.0 : 4.0;
+    const double enter_ms = is_event ? 20.0 : 24.0;
+    const double exit_ms = is_event ? 8.0 : 6.0;
     const auto now = clock::now();
     const double ms = (st.last.time_since_epoch().count() != 0)
                           ? std::chrono::duration<double, std::milli>(now - st.last).count()
@@ -347,22 +349,33 @@ void gh_fps30_frame(uint8_t* rdram, bool is_event, bool reset) {
     if (ms >= reset_ms) {
         st.behind = 0.0;
         st.catching_up = false;
+        st.cooldown = 0;
     } else {
         const double err = std::clamp(ms - kPeriodMs, -18.0, max_err);
         if (!st.catching_up && ms <= kPeriodMs + 1.5) {
             st.behind = std::max(0.0, st.behind - decay);
         } else {
-            st.behind = std::clamp(st.behind + err, 0.0, 60.0);
+            st.behind = std::clamp(st.behind + err, 0.0, max_behind);
         }
         if (!st.catching_up && st.behind >= enter_ms) st.catching_up = true;
         else if (st.catching_up && st.behind <= exit_ms) st.catching_up = false;
+    }
+    uint8_t wait_div = 2u;
+    if (st.cooldown > 0u) {
+        --st.cooldown;
+    } else if (st.catching_up) {
+        wait_div = 1u;
+        // Space out catch-up frames with a breathing vblank when the GPU is still fast
+        // enough to run ahead of 30 FPS; when a single frame already takes >= 24 ms
+        // (e.g. heavy combat/cutscene at 100%), stay on divider 1 instead of wasting an idle vblank.
+        if (ms < 24.0) st.cooldown = 1u;
     }
     rateChange(rdram, g_step, 2u);
     syncEffectRate(rdram, g_step, 2u);
     g_step = 2, g_paced = true, g_fps60 = false;
     game::rate::setK(1u);
     if (!g_seqTick.empty()) flushSeqTick(rdram);
-    ram8(rdram, kFrameDivider) = st.catching_up ? 1u : 2u; // the wait; gh_fps60_step sets the step back to 2
+    ram8(rdram, kFrameDivider) = wait_div; // the wait; gh_fps60_step sets the step back to 2
 }
 
 // After the wait (0x30aed8, where every wait path joins, before 0x30aee8 sets the frame's step from the divider).

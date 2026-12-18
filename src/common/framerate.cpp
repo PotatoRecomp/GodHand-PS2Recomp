@@ -26,19 +26,21 @@ EE_MID_HOOK(gh_select_frame_rate) {
     const bool event_wait = (ps2::mem::read32(ctx, 0x00747a84) & 0x20000000u) != 0;
 #ifdef PS2RECOMP_ANDROID
     static bool prev_event_wait = false;
+    static bool prev_fps60 = false;
     const bool event_entered = event_wait && !prev_event_wait;
+    const bool event_exited = !event_wait && prev_event_wait;
     prev_event_wait = event_wait;
+    const bool want_fps60 = gh_fps60_wanted();
+    const bool fps60_disabled = !want_fps60 && prev_fps60;
+    prev_fps60 = want_fps60;
     if (event_wait) {
         return gh_fps30_frame(ctx.rdram, /*is_event=*/true, /*reset=*/event_entered);
     }
-    if (!gh_fps60_wanted()) {
-        // Keep strict native 30 FPS pacing (divider 2) when frame skip is off to avoid fast-forward/skip feel
-        // and the feedback loop of doubling GPU/GS frames during catch-up bursts. Only engage catch-up when
-        // frame_skip is Auto.
-        if (app::Get().frame_skip != 0u) {
-            return gh_fps30_frame(ctx.rdram, /*is_event=*/false, /*reset=*/false);
-        }
-        return gh_fps60_off(ctx.rdram);
+    if (!want_fps60) {
+        // Drop only the duplicate empty vblank (divider 2 -> 1) when 30 FPS falls behind 33.3 ms/frame.
+        // Every unique 30 FPS frame is still rendered and displayed (not a frame skip), preventing
+        // 52-56 VPS combat dips from dragging the game down to 26-28 FPS slow motion.
+        return gh_fps30_frame(ctx.rdram, /*is_event=*/false, /*reset=*/event_exited || fps60_disabled);
     }
 #else
     if (!gh_fps60_wanted()) return gh_fps60_off(ctx.rdram);
