@@ -67,6 +67,7 @@ constexpr int kSubScreenAlone = 40; // frames a sub screen is open before it cou
 std::atomic<bool> g_menuAspect{false};
 } // namespace
 bool gh_menu_stretch = false;
+bool gh_hud_4_3 = false;
 namespace {
 
 bool menuNow() { return g_menuSeen || g_menuHold > 0; }
@@ -308,7 +309,7 @@ EE_MID_HOOK(gh_hud_frame) {
     const float aspect = app::OutputAspect();
     g_wide = aspect > 4.0f / 3.0f + 0.01f;
     g_k = g_wide ? (4.0f / 3.0f) / aspect : 1.0f;
-    g_edgeShare = aspect >= 16.0f / 9.0f - 0.01f ? std::min(1.0f, (16.0f / 9.0f) / aspect) : 0.0f;
+    g_edgeShare = (!gh_hud_4_3 && aspect >= 16.0f / 9.0f - 0.01f) ? std::min(1.0f, (16.0f / 9.0f) / aspect) : 0.0f;
     // A pause sub screen (Techniques, the move list...) drawn over the 3D view with no background is a menu too; it
     // keeps the menu state but starts it only after kSubScreenAlone frames (it opens while the view still fades out).
     const uint32_t subScr = read32(rdram, kSubScr);

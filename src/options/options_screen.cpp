@@ -12,6 +12,7 @@
 #include "../cheats/cheats.h"
 #include "../common/guest_call.h"
 #include "../fps60/fps60.h"
+#include "../gameplay/game_options.h"
 #include "../widescreen/hud_layout.h"
 
 extern bool gh_tension_placable;
@@ -208,6 +209,7 @@ namespace
     constexpr const char *kRenderers[] = {"dx11", "dx12", "vulkan"};                // app::Renderer's order
 #endif
     constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
+    constexpr const char *kMenuButtons[] = {"classic", "western", "japanese"};
     constexpr const char *kSoundModes[] = {"mono", "stereo", "prologic2"};          // the game's 0, 1, 2
     template <size_t N>
     uint32_t indexOf(const char *const (&names)[N], const std::string &value, uint32_t fallback)
@@ -228,7 +230,14 @@ namespace
 #else
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
 #endif
+        g_values["MenuButtons"] = kMenuButtons[std::min(gh_menu_buttons, 2u)];
+        g_values["LeftStickDeadzone"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_left_deadzone * 100.0f)), 0, 50));
+        g_values["RightStickDeadzone"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_right_deadzone * 100.0f)), 0, 50));
         g_values["SwapSticks"] = flag(gh_swap_sticks);
+        g_values["MashAssist"] = flag(gh_mash_assist);
+        g_values["CharacterDetail"] = flag(gh_character_detail);
+        g_values["HudLayout"] = gh_hud_4_3 ? "4:3" : "16:9";
+        g_values["SwayBar"] = flag(gh_sway_bar);
         g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 5u)];
         g_values["VSync"] = flag(s.vsync);
 #ifdef PS2RECOMP_ANDROID
@@ -265,7 +274,18 @@ namespace
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
         g_values["Fps60"] = flag(gh_fps60_setting);
+        g_values["L3Dash"] = flag(gh_l3_dash);
+        g_values["SprintTraversal"] = flag(gh_sprint_traversal);
+        g_values["BallBusterWomen"] = flag(gh_ball_buster_women);
         g_values["TensionPlacable"] = flag(gh_tension_placable);
+        g_values["OffTheCuff"] = flag(gh_off_the_cuff);
+        g_values["LiftChairs"] = flag(gh_lift_chairs);
+        g_values["RouletteTargetCycle"] = flag(gh_roulette_target_cycle);
+        g_values["RouletteInvert"] = flag(gh_roulette_invert);
+        g_values["RouletteNoOrbs"] = flag(gh_roulette_no_orbs);
+        g_values["RouletteRatchet"] = flag(gh_roulette_ratchet);
+        g_values["SkipIntro"] = flag(gh_skip_intro);
+        g_values["UnlockHard"] = flag(gh_unlock_hard);
         g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
         for (int i = 0; i < cheats::kCount; ++i)
             g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
@@ -316,6 +336,20 @@ namespace
             app::Settings &s = app::Get();
             if (id == "SwapSticks")
                 gh_swap_sticks = on;
+            else if (id == "MenuButtons")
+                gh_menu_buttons = indexOf(kMenuButtons, value, 0u);
+            else if (id == "LeftStickDeadzone")
+                gh_left_deadzone = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 0.50f);
+            else if (id == "RightStickDeadzone")
+                gh_right_deadzone = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 0.50f);
+            else if (id == "MashAssist")
+                gh_mash_assist = on;
+            else if (id == "CharacterDetail")
+                gh_character_detail = on;
+            else if (id == "HudLayout")
+                gh_hud_4_3 = (value == "4:3");
+            else if (id == "SwayBar")
+                gh_sway_bar = on;
             else if (id == "AspectRatio")
                 s.aspect_mode = indexOf(kAspects, value, 2u);
             else if (id == "VSync")
@@ -374,8 +408,30 @@ namespace
 #endif
             else if (id == "Fps60")
                 gh_fps60_setting = on;
+            else if (id == "L3Dash")
+                gh_l3_dash = on;
+            else if (id == "SprintTraversal")
+                gh_sprint_traversal = on;
+            else if (id == "BallBusterWomen")
+                gh_ball_buster_women = on;
             else if (id == "TensionPlacable")
                 gh_tension_placable = on;
+            else if (id == "OffTheCuff")
+                gh_off_the_cuff = on;
+            else if (id == "LiftChairs")
+                gh_lift_chairs = on;
+            else if (id == "RouletteTargetCycle")
+                gh_roulette_target_cycle = on;
+            else if (id == "RouletteInvert")
+                gh_roulette_invert = on;
+            else if (id == "RouletteNoOrbs")
+                gh_roulette_no_orbs = on;
+            else if (id == "RouletteRatchet")
+                gh_roulette_ratchet = on;
+            else if (id == "SkipIntro")
+                gh_skip_intro = on;
+            else if (id == "UnlockHard")
+                gh_unlock_hard = on;
             else if (id == "MenuLayout")
                 gh_menu_stretch = value == "stretch";
             else if (id == "CheatCostume")
@@ -793,11 +849,26 @@ namespace
             view.pageCursor = s.inPage ? s.pageCursor : -1;
             view.pageScroll = s.inPage ? s.pageScroll : 0;
         }
-        // The game's own menu buttons (the US release's): cross and circle confirm, triangle cancels.
-        view.confirmHint.art[0] = g_confirmArt[0].c_str();
-        view.confirmHint.art[1] = g_confirmArt[1].c_str();
+        // Button prompt hints match the active Menu Controls style (0 Classic, 1 Western, 2 Japanese).
+        if (gh_menu_buttons == 1u)
+        {
+            view.confirmHint.art[0] = g_confirmArt[0].c_str();
+            view.confirmHint.art[1] = nullptr;
+            view.cancelHint.art[0] = g_confirmArt[1].c_str();
+        }
+        else if (gh_menu_buttons == 2u)
+        {
+            view.confirmHint.art[0] = g_confirmArt[1].c_str();
+            view.confirmHint.art[1] = nullptr;
+            view.cancelHint.art[0] = g_confirmArt[0].c_str();
+        }
+        else
+        {
+            view.confirmHint.art[0] = g_confirmArt[0].c_str();
+            view.confirmHint.art[1] = g_confirmArt[1].c_str();
+            view.cancelHint.art[0] = g_cancelArt.c_str();
+        }
         view.confirmHint.word = "Confirm";
-        view.cancelHint.art[0] = g_cancelArt.c_str();
         view.cancelHint.word = "Cancel";
         if (s.inPage && g_titleSwitch.dir != 0 && g_titleSwitch.fromRow >= 0 && g_titleSwitch.fromRow < k.rowCount)
         {

@@ -4,6 +4,7 @@
 #include "core/input.h"
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
+#include "../gameplay/game_options.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
 #include "../widescreen/hud_layout.h"
@@ -22,7 +23,9 @@ static void ui(double fps, int frame_w, int frame_h, const char* backend) {
 
 static void pad(int port, input::Pad& p) {
     app::menu::ApplyPad(port, p);
+    gh_apply_stick_deadzone(p);
     options_screen::pad(p);
+    gh_game_options_pad(p);
 }
 
 // 30 FPS shows two fields a frame; 60 FPS one.
@@ -31,6 +34,7 @@ static bool pair_fields() { return !gh_fps60_wanted(); }
 static void init() {
     input::UseSinglePlayer();
     install_rd9_sound();
+    gh_game_options_init();
 }
 
 const app::GameInfo app::kGame = {
@@ -46,7 +50,23 @@ const app::GameInfo app::kGame = {
         {"swap_sticks", &gh_swap_sticks, nullptr},
         {"fps60", &gh_fps60_setting, nullptr},
         {"tension_placable", &gh_tension_placable, nullptr},
+        {"off_the_cuff", &gh_off_the_cuff, nullptr},
+        {"ball_buster_women", &gh_ball_buster_women, nullptr},
+        {"lift_chairs", &gh_lift_chairs, nullptr},
+        {"l3_dash", &gh_l3_dash, nullptr},
+        {"sprint_traversal", &gh_sprint_traversal, nullptr},
+        {"roulette_target_cycle", &gh_roulette_target_cycle, nullptr},
+        {"roulette_invert", &gh_roulette_invert, nullptr},
+        {"roulette_no_orbs", &gh_roulette_no_orbs, nullptr},
+        {"roulette_ratchet", &gh_roulette_ratchet, nullptr},
+        {"skip_intro", &gh_skip_intro, nullptr},
+        {"unlock_hard", &gh_unlock_hard, nullptr},
+        {"menu_buttons", nullptr, &gh_menu_buttons},
+        {"mash_assist", &gh_mash_assist, nullptr},
+        {"hud_4_3", &gh_hud_4_3, nullptr},
         {"menu_stretch", &gh_menu_stretch, nullptr},
+        {"sway_bar", &gh_sway_bar, nullptr},
+        {"character_detail", &gh_character_detail, nullptr},
         {"cheat_god_mode", &cheats::kList[0].on, nullptr},
         {"cheat_invincible", &cheats::kList[1].on, nullptr},
         {"cheat_one_hit_kills", &cheats::kList[2].on, nullptr},
@@ -76,13 +96,32 @@ const app::GameInfo app::kGame = {
     .pair_fields = pair_fields,
     .movie_frame = movie_frame,
     .picture_4_3 = hud::picture4_3,
+    .sliders = {
+        {"left_stick_deadzone", "Left Stick Deadzone", "CONTROLS", &gh_left_deadzone, 0.0f, 0.0f, 0.50f, 0.05f, true},
+        {"right_stick_deadzone", "Right Stick Deadzone", "CONTROLS", &gh_right_deadzone, 0.0f, 0.0f, 0.50f, 0.05f, true},
+    },
 #ifdef PS2RECOMP_ANDROID
     // Android's settings menu (routed by section); the same keys as .options, so settings.toml is shared.
     .toggles = {
         {"swap_sticks", "Swap Sticks", "CONTROLS", &gh_swap_sticks, false},
+        {"mash_assist", "Mash Assistic", "CONTROLS", &gh_mash_assist, false},
+        {"character_detail", "Character Detail", "GRAPHICS", &gh_character_detail, true},
+        {"hud_4_3", "4:3 HUD Layout", "INTERFACE", &gh_hud_4_3, false},
         {"menu_stretch", "Menu Stretch", "INTERFACE", &gh_menu_stretch, false},
+        {"sway_bar", "Sway Bar", "INTERFACE", &gh_sway_bar, false},
         {"fps60", "60 FPS", "GAMEPLAY", &gh_fps60_setting, false},
+        {"l3_dash", "Click-Stick Dash", "GAMEPLAY", &gh_l3_dash, false},
+        {"sprint_traversal", "Busta-Chan Jive", "GAMEPLAY", &gh_sprint_traversal, false},
         {"tension_placable", "Tension is Placable", "GAMEPLAY", &gh_tension_placable, false},
+        {"off_the_cuff", "Off the Cuff", "GAMEPLAY", &gh_off_the_cuff, false},
+        {"ball_buster_women", "Cunt Punter", "GAMEPLAY", &gh_ball_buster_women, false},
+        {"lift_chairs", "Wild Curry Funk", "GAMEPLAY", &gh_lift_chairs, false},
+        {"roulette_target_cycle", "Target Select", "ROULETTE", &gh_roulette_target_cycle, false},
+        {"roulette_invert", "Inverse Roulette", "ROULETTE", &gh_roulette_invert, false},
+        {"roulette_no_orbs", "Dry Spinning", "ROULETTE", &gh_roulette_no_orbs, false},
+        {"skip_intro", "Intro Skipper", "SKIP POKER", &gh_skip_intro, false},
+        {"unlock_hard", "Hard-On (Unlock Hard)", "SKIP POKER", &gh_unlock_hard, false},
+        {"roulette_ratchet", "Roulette Ratchet", "AUDIO", &gh_roulette_ratchet, false},
         {"cheat_god_mode", "God Mode", "CHEATS", &cheats::kList[0].on, false},
         {"cheat_invincible", "Invincible", "CHEATS", &cheats::kList[1].on, false},
         {"cheat_one_hit_kills", "One Hit Kills", "CHEATS", &cheats::kList[2].on, false},
@@ -97,6 +136,7 @@ const app::GameInfo app::kGame = {
         {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[11].on, false},
     },
     .choices = {
+        {"menu_buttons", "Menu Controls", "CONTROLS", &gh_menu_buttons, 0, {"Classic", "Western", "Japanese"}},
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
         {"cheat_roulette_timer", "Roulette Timer", "CHEATS", &cheats::g_roulette_timer, 0, {"Default", "2x", "3x", "Unlimited"}},
     },

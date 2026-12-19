@@ -10,6 +10,10 @@ namespace kamite::settings
 {
     namespace
     {
+        constexpr Choice kMenuButtons[] = {{"classic", "Classic (PS2)", "CLASSIC"},
+                                           {"western", "Western", "WESTERN"},
+                                           {"japanese", "Japanese", "JAPANESE"}};
+        constexpr int kDeadzones[] = {0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50};
 #ifndef PS2RECOMP_ANDROID
         // The SDK's display modes (app::DisplayMode), in its order.
         constexpr Choice kDisplayModes[] = {{"fullscreen", "Fullscreen", "FULLSCREEN"},
@@ -19,6 +23,8 @@ namespace kamite::settings
         // The SDK's aspect modes (app::Settings::aspect_mode): 4:3, 16:9, the window's own shape.
         constexpr Choice kAspects[] = {{"4:3", "4:3 (the PS2's)", "4:3"}, {"16:9", "16:9", "16:9"}, {"16:10", "16:10", "16:10"}, {"21:9", "21:9", "21:9"},
                                        {"32:9", "32:9", "32:9"}, {"auto", "Match the screen", "MATCH SCREEN"}};
+        constexpr Choice kHudLayouts[] = {{"16:9", "16:9: HUD at the screen edges", "16:9"},
+                                          {"4:3", "4:3: HUD where the PS2 had it", "4:3"}};
         constexpr Choice kMenuLayouts[] = {{"4:3", "4:3: as on the PS2, with side bars", "4:3"},
                                            {"stretch", "Stretched to the screen", "STRETCHED"}};
 #ifndef PS2RECOMP_ANDROID
@@ -91,8 +97,6 @@ namespace kamite::settings
             s.choices = choices, s.choiceCount = static_cast<int>(N);
             return s;
         }
-        constexpr Setting gameList(Setting s) { return s.gameList = true, s; }
-#ifdef PS2RECOMP_ANDROID
         template <size_t N>
         constexpr Setting slider(Tab tab, const char *category, const char *name, const char *description, const char *id,
                                  const char *fallback, const int (&values)[N], const char *unit = "%")
@@ -101,7 +105,13 @@ namespace kamite::settings
             s.values = values, s.valueCount = static_cast<int>(N), s.unit = unit;
             return s;
         }
-#else
+        constexpr Setting gameList(Setting s) { return s.gameList = true, s; }
+        constexpr Setting sub(Setting s, const char *parent, const char *value = nullptr)
+        {
+            return s.parent = parent, s.parentValue = value, s;
+        }
+        constexpr Setting wideOnly(Setting s) { return s.wideOnly = true, s; }
+#ifndef PS2RECOMP_ANDROID
         // Applied when the cursor leaves the row (a window or renderer rebuild), with the help's second line saying so.
         constexpr Setting onLeave(Setting s) { return s.applyOnLeave = true, s.gameNote = "\nChanges when you leave this line.", s; }
 #endif
@@ -110,9 +120,20 @@ namespace kamite::settings
     // The order is Rearmed's.
     const Setting kSettings[] = {
         // ---- Controls -------------------------------------------------------------------------------------------
+        choice(Tab::Controls, "Controller", "Menu Controls",
+               "Western: bottom button confirms; right cancels.\nJapanese: right button confirms; bottom cancels.",
+               "MenuButtons", "classic", kMenuButtons),
         toggle(Tab::Controls, "Controller", "Vibration", "Controller rumble.\nGirls know what it's for.", "Vibration", true),
+        slider(Tab::Controls, "Controller", "Left Stick Deadzone",
+               "How far the left stick must move before it counts.\nRaise it if Gene walks on his own.",
+               "LeftStickDeadzone", "0", kDeadzones),
+        slider(Tab::Controls, "Controller", "Right Stick Deadzone",
+               "How far the right stick must move before it counts.\nRaise it if the camera drifts or Gene dodges on his own.",
+               "RightStickDeadzone", "0", kDeadzones),
         toggle(Tab::Controls, "Controller", "Swap Sticks",
                "For leftists: RS moves Gene, LS dodges & freecams.\nStick presses swap too.", "SwapSticks", false),
+        toggle(Tab::Controls, "Controller", "Mash Assistic",
+               "Are ya winning, dad?\nEasy stick waggles & hold to auto-mash.", "MashAssist", false),
 #ifdef PS2RECOMP_ANDROID
         gameList(choice(Tab::Controls, "Touch", "Touch Controls", "Auto hides touch controls when a gamepad is used.", "TouchControls", "0",
                         kTouchModes)),
@@ -137,6 +158,9 @@ namespace kamite::settings
                         "FilterMode", "1", kFilters)),
         gameList(choice(Tab::Graphics, "Post-Processing", "Anti-Aliasing",
                         "Edge smoothing. Higher modes cost more GPU time.", "AntiAliasing", "0", kAntiAliasing)),
+        toggle(Tab::Graphics, "Effects", "Character Detail",
+               "Full character models at any distance.\nTurn OFF on low-end phones for PS2 distance LOD.",
+               "CharacterDetail", true),
         toggle(Tab::Graphics, "Textures", "Custom Textures", "Load replacement textures from textures/replacements/.", "CustomTextures",
                true),
         toggle(Tab::Graphics, "Textures", "Dump Textures", "Save textures seen in-game into textures/dumps/.", "DumpTextures", false),
@@ -144,8 +168,13 @@ namespace kamite::settings
                kMaxTexSizes),
 
         // ---- Interface ------------------------------------------------------------------------------------------
+        wideOnly(choice(Tab::Interface, "HUD", "HUD Layout",
+                        "Where the health bar, radar & in-game HUD go on a wide screen.",
+                        "HudLayout", "16:9", kHudLayouts)),
         toggle(Tab::Interface, "HUD", "Enemy Life Gauge", "Select whether to display\nan enemy's life gauge.", "EnemyLifeGauge",
-               true), // the game's own help
+               true),
+        toggle(Tab::Interface, "HUD", "Sway Bar",
+               "Stun gauge for enemies & bosses.\nFills up till they're stunned, then drains.", "SwayBar", false),
         choice(Tab::Interface, "Menus & Prompts", "Menu Width",
                "Menus & screens (pause, options, roulette setup) are drawn for 4:3:\nshown 4:3 with side bars, or stretched to the screen.",
                "MenuLayout", "4:3", kMenuLayouts),
@@ -165,10 +194,18 @@ namespace kamite::settings
                        kGraphicsApis)),
         onLeave(choice(Tab::Graphics, "Renderer", "Internal Resolution", "1x: 448p | 2x: 896p | 3x: 1344p | 4x: 1792p",
                        "InternalResolution", "2", kResolutions)),
+        toggle(Tab::Graphics, "Effects", "Character Detail",
+               "Full character models at any distance.\nTurn OFF to use the PS2's simpler distance models.",
+               "CharacterDetail", true),
 
         // ---- Interface ------------------------------------------------------------------------------------------
+        wideOnly(choice(Tab::Interface, "HUD", "HUD Layout",
+                        "Where the health bar, radar & in-game HUD go on a wide screen.",
+                        "HudLayout", "16:9", kHudLayouts)),
         toggle(Tab::Interface, "HUD", "Enemy Life Gauge", "Select whether to display\nan enemy's life gauge.", "EnemyLifeGauge",
-               true), // the game's own help
+               true),
+        toggle(Tab::Interface, "HUD", "Sway Bar",
+               "Stun gauge for enemies & bosses.\nFills up till they're stunned, then drains.", "SwayBar", false),
         choice(Tab::Interface, "Menus & Prompts", "Menu Width",
                "Menus & screens (pause, options, roulette setup) are drawn for 4:3:\nshown 4:3 with side bars, or stretched to the screen.",
                "MenuLayout", "4:3", kMenuLayouts),
@@ -178,8 +215,34 @@ namespace kamite::settings
         // ---- Gameplay -------------------------------------------------------------------------------------------
         toggle(Tab::Gameplay, "Speed & Feed", "60 FPS", "Play at a smooth sexy silky 60FPS.\nLeave OFF if you want the OG experience.",
                "Fps60", false),
+        toggle(Tab::Gameplay, "Move & Groove", "Click-Stick Dash",
+               "Press & hold L3 to dash forward.", "L3Dash", false),
+        toggle(Tab::Gameplay, "Move & Groove", "Busta-Chan Jive",
+               "Sprint attacks go through 99% of obstacles.\nSlide right through, swooce right over.", "SprintTraversal", false),
+        toggle(Tab::Gameplay, "Fightin' Excitement", "Cunt Punter",
+               "Ball Buster works on women. Name changes on target.", "BallBusterWomen", false),
         toggle(Tab::Gameplay, "Fightin' Excitement", "Tension is Placable",
                "After unleashing the God Hand, pull the trigger again\nto leash it early & keep your remaining Tension.", "TensionPlacable", false),
+        sub(toggle(Tab::Gameplay, "Fightin' Excitement", "Off the Cuff",
+                   "Unleash the God Hand with any Tension, not just full.\nGene is invulnerable only when unleashing at full Tension.",
+                   "OffTheCuff", false),
+            "TensionPlacable"),
+        toggle(Tab::Gameplay, "Fightin' Excitement", "Wild Curry Funk",
+               "Carry & throw more types of objects. Mostly chairs.\nApplies to newly loaded rooms.", "LiftChairs", false),
+        gameList(choice(Tab::Gameplay, "Roulette Charrette", "Roulette Timer",
+                        "Extend or disable the God Reel selection countdown.", "CheatRouletteTimer", "0", kRouletteTimers)),
+        toggle(Tab::Gameplay, "Roulette Charrette", "Target Select",
+               "Switch Roulette targets with the right stick & the d-pad.\nHINT: You can also use the d-pad to cycle Roulette moves.",
+               "RouletteTargetCycle", false),
+        toggle(Tab::Gameplay, "Roulette Charrette", "Inverse Roulette",
+               "Reverse the direction of the roulette,\nso up goes up & down goes down.", "RouletteInvert", false),
+        toggle(Tab::Gameplay, "Roulette Charrette", "Dry Spinning",
+               "You can open the Roulette even when you don't have balls.\nHINT: You can use the Roulette camera for targeting.",
+               "RouletteNoOrbs", false),
+        toggle(Tab::Gameplay, "Skip Poker", "Intro Skipper",
+               "Start at the main menu: skip Clover logo & \"Press Start\" screen.", "SkipIntro", false),
+        toggle(Tab::Gameplay, "Skip Poker", "Hard-On",
+               "Hard can be picked from the start instead of after a clear.\nYour save is not changed.", "UnlockHard", false),
         toggle(Tab::Gameplay, "Cheats", "God Mode", "Gene's health never runs out.", "CheatGodMode", false),
         toggle(Tab::Gameplay, "Cheats", "Invincible", "Hits, grabs and hazards pass through Gene.", "CheatInvincible", false),
         toggle(Tab::Gameplay, "Cheats", "One-Hit Kills", "Every enemy dies of its first hit.", "CheatOneHitKills", false),
@@ -193,18 +256,19 @@ namespace kamite::settings
         toggle(Tab::Gameplay, "Cheats", "Max Combo", "Longest combo string.\nWritten into your save data!", "CheatMaxCombo", false),
         toggle(Tab::Gameplay, "Cheats", "Double God Hand", "Both God Hands & +25% tension gain.\nModel updates on next room load.", "CheatDoubleGodHand", false),
         gameList(choice(Tab::Gameplay, "Cheats", "Costume", "Override Gene's outfit (pair with Double God Hand for twin).\nModel updates on next room load.", "CheatCostume", "0", kCostumes)),
-        gameList(choice(Tab::Gameplay, "Cheats", "Roulette Timer", "Extend or disable the God Reel selection countdown.", "CheatRouletteTimer", "0", kRouletteTimers)),
 
         // ---- Sound ----------------------------------------------------------------------------------------------
 #ifdef PS2RECOMP_ANDROID
         gameList(choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
-                        kSoundModes)), // the game's own help (its SOUND row)
+                        kSoundModes)),
+        toggle(Tab::Sound, "Sound", "Roulette Ratchet", "When you flick, it clicks.", "RouletteRatchet", false),
         slider(Tab::Sound, "Output", "Master Volume", "Master audio volume (0% - 100%).", "AudioVolume", "85", kVolumes),
         toggle(Tab::Sound, "Output", "Mute Audio", "Silence all game audio.", "AudioMute", false),
         gameList(choice(Tab::Sound, "Output", "Audio Output", "Speaker channel layout.", "AudioOutput", "0", kAudioOutputs)),
 #else
         choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
-               kSoundModes), // the game's own help (its SOUND row)
+               kSoundModes),
+        toggle(Tab::Sound, "Sound", "Roulette Ratchet", "When you flick, it clicks.", "RouletteRatchet", false),
 #endif
     };
     const size_t kSettingCount = std::size(kSettings);

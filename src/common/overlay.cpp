@@ -3,6 +3,7 @@
 #include "kernel/hle_install.h"
 #include "cpu/ops_vu0.h"
 #include "../fps60/fps60.h"
+#include "../gameplay/game_options.h"
 
 namespace {
 using namespace ps2;
@@ -13,9 +14,11 @@ struct Module {
     uint32_t base, end;
     std::unordered_map<uint32_t, RecompFn> services;
     std::vector<OverlayPatch> fps60;
+    std::vector<OptOverlayPatch> opts;
 };
 std::vector<Module> modules;
 std::unordered_map<uint32_t, OverlayPatch> fps60_patches; // the loaded modules', by pc
+std::unordered_map<uint32_t, OptOverlayPatch> opt_patches; // option patches (always checked)
 
 bool load_module(CpuContext& c, uint32_t base) {
     if (base > mem::kRdramSize - 64 || mem::read32(c,base) != 0x32524e53) return false;
@@ -41,9 +44,13 @@ bool load_module(CpuContext& c, uint32_t base) {
             image.services.emplace(base+addr,handler);
     }
     image.fps60 = gh_fps60_module_patches(c.rdram, base, end);
+    image.opts = gh_overlay_opt_patches(c.rdram, base, end);
     fps60_patches.clear();
-    for (const auto& m : modules)
+    opt_patches.clear();
+    for (const auto& m : modules) {
         for (const auto& p : m.fps60) fps60_patches.emplace(p.pc, p);
+        for (const auto& p : m.opts) opt_patches.emplace(p.pc, p);
+    }
     LOGD("SNR2: base=%08x end=%08x services=%zu",base,image.end,image.services.size());
     return true;
 }
@@ -93,6 +100,11 @@ void execute(CpuContext& c) {
                 if (p->second.hook) p->second.hook(c);
                 if (p->second.replace) skip = p->second.replace(c);
                 if (p->second.alt) w = p->second.alt;
+            }
+        if (!opt_patches.empty())
+            if (const auto p = opt_patches.find(pc); p != opt_patches.end()) {
+                if (!p->second.enabled || p->second.enabled())
+                    if (p->second.alt) w = p->second.alt;
             }
         const unsigned op = w >> 26, rs = w >> 21 & 31, rt = w >> 16 & 31;
         const unsigned rd = w >> 11 & 31, sa = w >> 6 & 31, fn = w & 63;
@@ -270,5 +282,7 @@ RecompFn resolve(CpuContext& c, uint32_t target) {
 
 void install_overlays() {
     modules.clear();
+    fps60_patches.clear();
+    opt_patches.clear();
     ps2::resolve_missing = resolve;
 }

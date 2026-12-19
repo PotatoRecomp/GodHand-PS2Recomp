@@ -4,6 +4,7 @@
 // at GameWork +0x58C.. (0x747A2C, four words): ticked, their bit is set at every frame start.
 #include "cheats.h"
 
+#include "../gameplay/game_options.h"
 #include "cpu/ee_abi.h"
 
 #include <algorithm>
@@ -107,6 +108,7 @@ EE_MID_HOOK(gh_cheat_frame) {
         wr(ram, a, (rd<uint32_t>(ram, a) | want[i]) & ~(g_forced[i] & ~want[i]));
         g_forced[i] = want[i];
     }
+    gh_game_options_frame(ctx);
 }
 
 // The hit loop func_001FCF20 at 0x1FD038 (`addiu s3,zero,1`, then `beql v0,s3` skips the hit record): PL MUTEKI lost

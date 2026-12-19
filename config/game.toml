@@ -1206,7 +1206,7 @@ name = "gh_scale_bloom"
 address = 0x0030b870
 name = "gh_flip_flicker_weight"
 
-# God Hand: Rearmed's Tension is Placable (src/gameplay/tension.cpp).
+# God Hand: Rearmed's Tension is Placable + Off the Cuff (src/gameplay/tension.cpp).
 [[hook]]
 address = 0x00123af4
 name = "gh_tension_r2_mode"
@@ -1220,10 +1220,37 @@ name = "gh_tension_r2_end"
 address = 0x001244cc
 name = "gh_tension_r2_phase"
 
-# Allow D-pad UP/DOWN to spin the God Reel (src/gameplay/roulette.cpp, SLUS_215.03 cCockRoulette).
+[[hook]]
+address = 0x00109398
+name = "gh_tension_guard"
+replace = true
+
+# God Reel (roulette): D-pad spin, back-step / Inverse Roulette / Ratchet, Dry Spinning, and Timer (src/gameplay/roulette.cpp).
 [[hook]]
 address = 0x00145898
 name = "gh_roulette_dpad"
+
+[[hook]]
+address = 0x001458cc
+name = "gh_roulette_step"
+replace = true
+
+[[hook]]
+address = 0x001458e8
+name = "gh_roulette_slide_begin"
+
+[[hook]]
+address = 0x00145c88
+name = "gh_roulette_slide_end"
+
+[[hook]]
+address = 0x001fac58
+name = "gh_roulette_no_orbs_hook"
+replace = true
+
+[[hook]]
+address = 0x00125b84
+name = "gh_roulette_grey_no_orbs"
 
 # God Reel (roulette) timer pacing (30/60 FPS) & duration cheat (src/gameplay/roulette.cpp, SLUS_215.03).
 [[hook]]
@@ -1237,6 +1264,239 @@ name = "gh_roulette_pose_hold"
 [[hook]]
 address = 0x00145310
 name = "gh_roulette_timer_hud"
+
+# Cunt Punter (Ball Buster on women, src/gameplay/game_options.cpp).
+[[hook]]
+address = 0x0020a9f0
+name = "gh_ball_buster_damage"
+replace = true
+
+[[hook]]
+address = 0x0025a4d0
+name = "gh_ball_buster_motion"
+replace = true
+
+# Dead Pan (JP free roulette move unlocked by Kick Me Sign clear or All Reels, src/gameplay/game_options.cpp).
+[[hook]]
+address = 0x001250a8
+name = "gh_dead_pan_v0"
+replace = true
+
+[[hook]]
+address = 0x001251cc
+name = "gh_dead_pan_v0"
+replace = true
+
+[[hook]]
+address = 0x00125264
+name = "gh_dead_pan_a0"
+replace = true
+
+[[hook]]
+address = 0x00125338
+name = "gh_dead_pan_v1"
+replace = true
+
+# Wild Curry Funk (liftable chairs, bar stools, pub/fruit signs, src/gameplay/game_options.cpp).
+[[hook]]
+address = 0x0030fe7c
+name = "gh_lift_chairs_switch"
+
+[[hook]]
+address = 0x003125b4
+name = "gh_lift_chairs_id"
+
+[[hook]]
+address = 0x001c824c
+name = "gh_lift_chairs_hold"
+
+# Character Detail / LOD toggle (src/gameplay/game_options.cpp).
+[[hook]]
+address = 0x0014aab8
+name = "gh_no_lod"
+
+[[hook]]
+address = 0x0014ac90
+name = "gh_no_lod"
+
+# Sway Bar (enemy, mid-boss, boss, and final boss stun gauge, src/gameplay/sway_bar.cpp).
+[[hook]]
+address = 0x0028f580
+name = "gh_sway_bar_s3"
+
+[[hook]]
+address = 0x0028fadc
+name = "gh_sway_bar_s2"
+
+[[hook]]
+address = 0x0013cfa0
+name = "gh_sway_bar_boss"
+
+[[hook]]
+address = 0x0013ec38
+name = "gh_sway_bar_last_boss"
+
+[[hook]]
+address = 0x001406cc
+name = "gh_sway_bar_mid_boss"
+
+[[hook]]
+address = 0x0028ee38
+name = "gh_sway_bar_mid_draw"
+
+# Menu Controls (Classic / Western / Japanese) + pause map back sound (src/gameplay/menu_buttons.cpp).
+[[hook]]
+address = 0x00145ce8
+name = "gh_roulette_ok"
+replace = true
+
+[[hook]]
+address = 0x00108fa0
+name = "gh_roulette_cancel_source"
+replace = true
+
+[[hook]]
+address = 0x00114904
+name = "gh_roulette_cancel_window"
+
+[[hook]]
+address = 0x001641e0
+name = "gh_map_back_sound"
+replace = true
+
+# Busta-Chan Jive (sprint attack traversal over obstacles & windows, src/gameplay/sprint_traversal.cpp).
+[[hook]]
+address = 0x001094a8
+name = "gh_trav_off"
+
+[[hook]]
+address = 0x001094e0
+name = "gh_trav_on"
+
+[[hook]]
+address = 0x001094c8
+name = "gh_trav_window"
+
+[[hook]]
+address = 0x001097d0
+name = "gh_trav_lift"
+
+[[hook]]
+address = 0x001097d8
+name = "gh_trav_lift_end"
+
+# Mash Assistic (hold to auto-mash struggles & mashable moves, src/gameplay/mash_assist.cpp).
+[[hook]]
+address = 0x0011b780
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x0011b874
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00235f78
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x002362c8
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00236520
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x002365d4
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00236928
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x002369e0
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x0023723c
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00237580
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00238290
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00238a98
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00239088
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x002393ec
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x00239960
+name = "gh_mash_struggle"
+
+[[hook]]
+address = 0x0010fca4
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x001164e4
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00116cd4
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00117068
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00117c1c
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x0011835c
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00118898
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00118dc4
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x001194b4
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x0011995c
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00119dfc
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x001201c8
+name = "gh_mash_move"
+
+[[hook]]
+address = 0x00238644
+name = "gh_mash_azel_count"
 
 # God Hand: Rearmed's cheats (src/cheats).
 [[hook]]

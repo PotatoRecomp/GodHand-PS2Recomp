@@ -4,6 +4,7 @@
 #include "kernel/scheduler.h"
 #include "audio/audio.h"
 #include "core/input.h"
+#include "../gameplay/game_options.h"
 #ifndef PS2RECOMP_NO_FFMPEG
 #include "video/libav.h"
 extern "C" {
@@ -280,6 +281,14 @@ EE_MID_HOOK(gh_wait_frame_interrupt) {
 
 EE_FUNC(sub_002B4BE8) {
     const auto id = ctx.gpr[5].u32[0];
+    if (id == 0u && gh_skip_intro && !movie) {
+        auto stream = std::make_unique<Sofdec>(*ctx.rt);
+        stream->finished = true;
+        movie = std::move(stream);
+        ctx.gpr[2].u64[0] = movie_handle;
+        LOGI("Sofdec: skipped Clover intro movie (Intro Skipper)");
+        return;
+    }
     auto stream = std::make_unique<Sofdec>(*ctx.rt);
     if (movie || !stream->open(id)) {
         LOGW("Sofdec: cannot open movie %u", id);
