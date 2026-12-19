@@ -2,6 +2,8 @@
 // ported from God Hand: Rearmed's camera.cpp.
 #include "camera_math.h"
 #include "game_options.h"
+#include "modern_controls.h"
+#include "modern_controls_math.h"
 
 #include "../fps60/fps60.h"
 #include "../widescreen/hud_layout.h"
@@ -11,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -41,6 +44,9 @@ constexpr uint32_t kRamSize = 0x2000000u;
 constexpr uint32_t kRamMask = kRamSize - 1u;
 constexpr uint32_t kPlayerObj = 0x7474A0u + 0x5F4u;
 constexpr uint32_t kFrameCount = 0x7474A0u + 0x210u;
+constexpr uint32_t kCameraPreset = 0x3BD540u;
+constexpr uint32_t kCoreSave = 0x569B70u;
+constexpr uint32_t kLevel1Threshold = 0x3BF160u;
 constexpr uint32_t kShakeChannels[2] = {0x254u, 0x268u};
 
 // Live runtime camera state updated on the EE thread.
@@ -48,7 +54,11 @@ float g_mul = 1.0f;
 float g_camFov = 31.0f;
 float g_eyeDistance = 4.0f;
 float g_dolly = 1.0f;
+float g_lastDistance = 4.0f;
 uint32_t g_playerCamera = 0u;
+float g_freePitch = 0.0f;
+bool g_freeNow = false;
+float g_freeYaw = 0.0f;
 
 // Sync trackers so preset choices and manual sliders stay consistent across OPTIONS and ImGui/Android UI.
 uint32_t g_lastPreset = 0u;
@@ -95,9 +105,12 @@ float currentAspect() {
     return a > 0.5f && a < 8.0f ? a : kGhCamNativeAspect;
 }
 
-void easeMultiplier(const uint8_t* rdram, const ps2::CpuContext& ctx) {
+void easeMultiplier(const uint8_t* rdram, const ps2::CpuContext& ctx, bool secondPath) {
     const int32_t preset = rd<int32_t>(rdram, camAt(ctx, 0x51Cu));
     const bool battle = preset > 0;
+    const int32_t mode = rd<int32_t>(rdram, kCameraPreset);
+    const bool closeUp = battle && (mode == 3 || mode == 4 || mode == 8 || mode == 9 || mode == 13);
+    gh_modern_note_camera(rdram, battle, secondPath || closeUp);
     g_playerCamera = ctx.gpr[17].u32[0] & kRamMask;
     const float pull = gh_fps60_on() ? (1.0f - std::sqrt(0.9f)) : 0.1f;
     g_mul += ((battle ? fightFactor() : fovFactor()) - g_mul) * pull;
@@ -113,12 +126,43 @@ float orbitDistance(const uint8_t* rdram, const ps2::CpuContext& ctx) {
     const float fov = rd<float>(rdram, camAt(ctx, 0x250u));
     const float dolly = gh_camera_compute_dolly(fov, g_mul, std::clamp(gh_camera_zoom_out, 0.0f, 100.0f));
     g_dolly = dolly;
-    return distance * dolly;
+    g_lastDistance = distance * dolly;
+    return g_lastDistance;
 }
 
 float orbitPitch(const uint8_t* rdram, const ps2::CpuContext& ctx) {
-    const float pitch = rd<float>(rdram, camAt(ctx, 0x410u));
-    return pitch + gh_camera_compute_pitch_offset(g_mul, fovFactor(), std::clamp(gh_camera_tilt, -15.0f, 30.0f));
+    float pitch = rd<float>(rdram, camAt(ctx, 0x410u));
+    pitch += gh_camera_compute_pitch_offset(g_mul, fovFactor(), std::clamp(gh_camera_tilt, -15.0f, 30.0f));
+    constexpr float kClearance = 0.35f;
+    const float lookHeight = rd<float>(rdram, camAt(ctx, 0x404u)) + rd<float>(rdram, camAt(ctx, 0x510u));
+    const float lowest = std::asin(std::clamp((kClearance - lookHeight) / std::fmax(g_lastDistance, 0.5f), -1.0f, 1.0f));
+    gh_modern_set_pitch_floor(lowest - pitch);
+    return pitch + std::fmax(g_freePitch, std::fmin(lowest - pitch, 0.0f));
+}
+
+float facingYawFrom(const uint8_t* rdram, float ex, float ez) {
+    const uint32_t gene = rd<uint32_t>(rdram, kPlayerObj) & 0x1FFFFFFFu;
+    if (gene < 0x100000u || gene + 0x200u > kRamSize) return g_freeYaw;
+    const uint32_t genePos = rd<uint32_t>(rdram, gene + 0xF0u) & 0x1FFFFFFFu;
+    if (genePos < 0x100000u || genePos + 12u > kRamSize) return g_freeYaw;
+    const float gx = rd<float>(rdram, genePos);
+    const float gz = rd<float>(rdram, genePos + 8u);
+    const uint32_t save = rd<uint32_t>(rdram, kCoreSave) & 0x1FFFFFFFu;
+    const int32_t first = static_cast<int32_t>(rd<uint32_t>(rdram, kLevel1Threshold));
+    int16_t points = 0x7FFF;
+    if (save >= 0x100000u && save + 0x20u <= kRamSize) points = rd<int16_t>(rdram, save + 0x1Cu);
+    const bool level1 = static_cast<int32_t>(points) < first;
+    const float geneYaw = rd<float>(rdram, gene + 0x104u);
+    return gh_modern_enemy_facing_yaw(ex, ez, gx, gz, geneYaw, g_freeYaw, level1);
+}
+
+float enemyFacingYaw(const uint8_t* rdram, uint32_t enemy, float geneYaw) {
+    if (!g_freeNow) return geneYaw;
+    const uint32_t phys = enemy & 0x1FFFFFFFu;
+    if (phys < 0x100000u || phys + 0x100u > kRamSize) return g_freeYaw;
+    const uint32_t pos = rd<uint32_t>(rdram, phys + 0xF0u) & 0x1FFFFFFFu;
+    if (pos < 0x100000u || pos + 12u > kRamSize) return g_freeYaw;
+    return facingYawFrom(rdram, rd<float>(rdram, pos), rd<float>(rdram, pos + 8u));
 }
 
 float enemyCone(const uint8_t* rdram, uint32_t enemy, float cone) {
@@ -203,7 +247,7 @@ void gh_camera_frame() {
 
 // 0x0013A6E4: swc1 $f1, 0x250(s1) ($f1 = fov * 0.9 + $f20 * 0.1)
 EE_MID_HOOK_BOOL(gh_fov_ease_a) {
-    easeMultiplier(ctx.rdram, ctx);
+    easeMultiplier(ctx.rdram, ctx, false);
     if (!gh_fps60_on()) {
         wr<float>(ctx.rdram, camAt(ctx, 0x250u), fpr(ctx, 1) + 0.1f * (g_mul - 1.0f) * fpr(ctx, 20));
     } else {
@@ -216,7 +260,7 @@ EE_MID_HOOK_BOOL(gh_fov_ease_a) {
 
 // 0x0013B368: swc1 $f0, 0x250(s1) ($f0 = fov * 0.9 + $f3 * 0.1)
 EE_MID_HOOK_BOOL(gh_fov_ease_b) {
-    easeMultiplier(ctx.rdram, ctx);
+    easeMultiplier(ctx.rdram, ctx, true);
     wr<float>(ctx.rdram, camAt(ctx, 0x250u), fpr(ctx, 0) + 0.1f * (g_mul - 1.0f) * fpr(ctx, 3));
     return true;
 }
@@ -224,8 +268,35 @@ EE_MID_HOOK_BOOL(gh_fov_ease_b) {
 // 0x0013BBB8: swc1 $f0, 0x250(s1) ($f0 = 31.0, cPlCamera::setCamUpdate)
 EE_MID_HOOK_BOOL(gh_fov_reset) {
     g_mul = fovFactor();
+    gh_modern_reset_camera();
     wr<float>(ctx.rdram, camAt(ctx, 0x250u), fpr(ctx, 0) * g_mul);
     return true;
+}
+
+// 0x0013A2B8: lwc1 $f2, 0x414(s1) — Free Camera yaw offset from Gene's facing ($f1 = Gene's yaw).
+EE_MID_HOOK_BOOL(gh_cam_yaw) {
+    static auto s_last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - s_last).count();
+    s_last = now;
+    const float offset = rd<float>(ctx.rdram, camAt(ctx, 0x414u));
+    const float geneYaw = fpr(ctx, 1);
+    const GhFreeCamera free = gh_modern_update_camera(ctx.rdram, geneYaw + offset, geneYaw, dt);
+    g_freePitch = free.free ? free.pitch : 0.0f;
+    g_freeNow = free.free;
+    g_freeYaw = free.yaw;
+    if (!free.free) {
+        setFpr(ctx, 2, offset);
+        return true;
+    }
+    setFpr(ctx, 2, gh_modern_wrap_angle(free.yaw - geneYaw));
+    return true;
+}
+
+// 0x00143F58: func_00143D20 (lqc2 $vf4, 128(sp)) — orient minimap radar to free camera yaw.
+EE_MID_HOOK(gh_radar_yaw) {
+    if (!g_freeNow) return;
+    wr<float>(ctx.rdram, ctx.gpr[29].u32[0] + 128u + 4u, g_freeYaw);
 }
 
 // 0x0013A2A8 / 0x0013BACC: lwc1 $f4, 0x410(s1)
@@ -260,11 +331,31 @@ EE_MID_HOOK(gh_cam_matrix) {
     cameraFadeSweep(ctx.rdram);
 }
 
-// Enemy View facing-cone hooks (s2 = gpr[18] = enemy).
+// Enemy View facing-cone & free-camera facing hooks.
 EE_MID_HOOK(gh_em_wedge) { setFpr(ctx, 0, enemyCone(ctx.rdram, ctx.gpr[18].u32[0], fpr(ctx, 0))); }
 EE_MID_HOOK(gh_em_hold_f1) { setFpr(ctx, 1, enemyCone(ctx.rdram, ctx.gpr[18].u32[0], fpr(ctx, 1))); }
 EE_MID_HOOK(gh_em_hold_f0) { setFpr(ctx, 0, enemyCone(ctx.rdram, ctx.gpr[18].u32[0], fpr(ctx, 0))); }
 EE_MID_HOOK(gh_em_lunge) { setFpr(ctx, 1, enemyCone(ctx.rdram, ctx.gpr[18].u32[0], fpr(ctx, 1))); }
+EE_MID_HOOK(gh_em_facing) { setFpr(ctx, 12, enemyFacingYaw(ctx.rdram, ctx.gpr[18].u32[0], fpr(ctx, 12))); }
+EE_MID_HOOK(gh_em_facing_s1) { setFpr(ctx, 12, enemyFacingYaw(ctx.rdram, ctx.gpr[17].u32[0], fpr(ctx, 12))); }
+EE_MID_HOOK(gh_em_facing_sp) {
+    if (!g_freeNow) return;
+    const uint32_t sp = ctx.gpr[29].u32[0] & 0x1FFFFFFFu;
+    if (sp < 0x100000u || sp + 12u > kRamSize) return;
+    setFpr(ctx, 12, facingYawFrom(ctx.rdram, rd<float>(ctx.rdram, sp), rd<float>(ctx.rdram, sp + 8u)));
+}
+EE_MID_HOOK(gh_em_spot) {
+    if (!g_freeNow) return;
+    const uint32_t spot = ctx.gpr[20].u32[0] & 0x1FFFFFFFu;
+    const uint32_t gene = rd<uint32_t>(ctx.rdram, kPlayerObj) & 0x1FFFFFFFu;
+    if (gene < 0x100000u || gene + 0x110u > kRamSize || spot < 0x100000u || spot + 12u > kRamSize) return;
+    float outX = 0.0f, outZ = 0.0f;
+    gh_modern_turn_enemy_spot(rd<float>(ctx.rdram, spot), rd<float>(ctx.rdram, spot + 8u),
+                              rd<float>(ctx.rdram, gene + 0xB0u), rd<float>(ctx.rdram, gene + 0xB8u),
+                              rd<float>(ctx.rdram, gene + 0x104u), g_freeYaw, outX, outZ);
+    wr<float>(ctx.rdram, spot, outX);
+    wr<float>(ctx.rdram, spot + 8u, outZ);
+}
 
 // Steady Idle Camera: cPlCamera::update (0x00139FA8) holds Gene's idle stomp position for the camera update.
 EE_FUNC(sub_00139FA8) {

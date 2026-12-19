@@ -7,6 +7,7 @@
 #include "../gameplay/audio_mixer.h"
 #include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
+#include "../gameplay/modern_controls.h"
 #include "../gameplay/style_presets.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
@@ -72,6 +73,11 @@ const app::GameInfo app::kGame = {
         {"character_detail", &gh_character_detail, nullptr},
         {"camera_preset", nullptr, &gh_camera_preset},
         {"steady_idle_cam", &gh_steady_idle_cam, nullptr},
+        {"control_style", nullptr, &gh_control_style},
+        {"control_switching", nullptr, &gh_control_switching},
+        {"modern_auto", &gh_modern_auto, nullptr},
+        {"camera_invert_x", &gh_cam_invert_x, nullptr},
+        {"camera_invert_y", &gh_cam_invert_y, nullptr},
         {"style_switching", &gh_style_switching, nullptr},
         {"style_signal", &gh_style_signal, nullptr},
         {"buck_breaker", &gh_buck_breaker, nullptr},
@@ -111,6 +117,8 @@ const app::GameInfo app::kGame = {
         {"camera_fight_fov", "Fight FOV (%)", "CONTROLS", &gh_camera_fight_fov, 100.0f, 50.0f, 200.0f, 5.0f, false},
         {"camera_zoom_out", "Camera Distance (%)", "CONTROLS", &gh_camera_zoom_out, 0.0f, 0.0f, 100.0f, 5.0f, false},
         {"camera_tilt", "Camera Tilt (deg)", "CONTROLS", &gh_camera_tilt, 0.0f, -15.0f, 30.0f, 5.0f, false},
+        {"camera_speed", "Free Cam Speed (deg/s)", "CONTROLS", &gh_cam_yaw_speed, 200.0f, 40.0f, 400.0f, 10.0f, false},
+        {"camera_pitch_speed", "Free Cam Pitch (deg/s)", "CONTROLS", &gh_cam_pitch_speed, 80.0f, 20.0f, 250.0f, 10.0f, false},
         {"music_volume", "Music Volume", "AUDIO", &gh_music_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
         {"effects_volume", "Sound Effects Volume", "AUDIO", &gh_effects_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
         {"voices_volume", "Voices Volume", "AUDIO", &gh_voices_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
@@ -120,6 +128,9 @@ const app::GameInfo app::kGame = {
     .toggles = {
         {"swap_sticks", "Swap Sticks", "CONTROLS", &gh_swap_sticks, false},
         {"mash_assist", "Mash Assistic", "CONTROLS", &gh_mash_assist, false},
+        {"modern_auto", "Auto Brawl", "CONTROLS", &gh_modern_auto, true},
+        {"camera_invert_x", "Invert Free Cam X", "CONTROLS", &gh_cam_invert_x, false},
+        {"camera_invert_y", "Invert Free Cam Y", "CONTROLS", &gh_cam_invert_y, false},
         {"steady_idle_cam", "Steady Idle Cam", "CONTROLS", &gh_steady_idle_cam, false},
         {"character_detail", "Character Detail", "GRAPHICS", &gh_character_detail, true},
         {"hud_4_3", "4:3 HUD Layout", "INTERFACE", &gh_hud_4_3, false},
@@ -155,6 +166,8 @@ const app::GameInfo app::kGame = {
         {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[11].on, false},
     },
     .choices = {
+        {"control_style", "Control Style", "CONTROLS", &gh_control_style, 0, {"Classic Brawler", "Modern Rambler", "Strafing Tiger"}},
+        {"control_switching", "Brawl Switching", "CONTROLS", &gh_control_switching, 1, {"Toggle (R3)", "Hold to Brawl (L1)", "Hold to Cam (L1)"}},
         {"camera_preset", "Camera Preset", "CONTROLS", &gh_camera_preset, 0, {"PS2", "Wider", "Widest", "Action", "Custom"}},
         {"menu_buttons", "Menu Controls", "CONTROLS", &gh_menu_buttons, 0, {"Classic", "Western", "Japanese"}},
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},

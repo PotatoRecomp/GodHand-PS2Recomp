@@ -10,6 +10,16 @@ namespace kamite::settings
 {
     namespace
     {
+        constexpr Choice kPadStyles[] = {{"classic", "Classic Brawler", "CLASSIC BRAWLER"},
+                                         {"modern", "Modern Rambler", "MODERN RAMBLER"},
+                                         {"tiger", "Strafing Tiger", "STRAFING TIGER"}};
+        constexpr Choice kSwitchings[] = {{"toggle", "Toggle (R3)", "TOGGLE (R3)"},
+                                          {"brawl", "Hold to Brawl (L1)", "HOLD TO BRAWL"},
+                                          {"cam", "Hold to Cam (L1)", "HOLD TO CAM"}};
+        constexpr int kCamYawSpeeds[] = {40,  60,  80,  100, 120, 140, 160, 180, 200, 220,
+                                         240, 260, 280, 300, 320, 340, 360, 380, 400};
+        constexpr int kCamPitchSpeeds[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120,
+                                           140, 160, 180, 200, 220, 250};
         constexpr Choice kCameraPresets[] = {{"ps2", "PS2", "PS2"},
                                              {"wider", "Wider", "WIDER"},
                                              {"widest", "Widest", "WIDEST"},
@@ -132,6 +142,17 @@ namespace kamite::settings
     // The order is Rearmed's.
     const Setting kSettings[] = {
         // ---- Controls -------------------------------------------------------------------------------------------
+        gameList(choice(Tab::Controls, "Control Style", "Control Style",
+                        "Classic Brawler: PS2 tank controls. Modern Rambler: RS free cam.\nStrafing Tiger: free cam + Gene faces camera & strafes.",
+                        "PadStyle", "classic", kPadStyles)),
+        sub(gameList(choice(Tab::Controls, "Control Style", "Switching",
+                            "Toggle: R3 switches Brawl/Freecam. Hold to Brawl: hold L1.\nHold to Cam: Brawl by default, hold L1 for free camera.",
+                            "Switching", "brawl", kSwitchings)),
+            "PadStyle", "modern|tiger"),
+        sub(toggle(Tab::Controls, "Control Style", "Auto Brawl",
+                   "Fighting starts Brawl Mode on hit/damage.\nUnder Hold to Brawl, exits Brawl when enemies are gone.",
+                   "ModernAuto", true),
+            "Switching", "toggle|brawl"),
         gameList(choice(Tab::Controls, "Camera", "Camera Preset",
                         "PS2: original view. Wider / Widest / Action: pulled back.\nCustom: fine-tune FOV, distance & tilt.",
                         "CameraPreset", "ps2", kCameraPresets)),
@@ -147,6 +168,18 @@ namespace kamite::settings
         sub(slider(Tab::Controls, "Camera", "Camera Tilt",
                    "Tilts the camera higher or lower (-15 to +30 degrees).", "CameraTilt", "0", kTilts, " deg"),
             "CameraPreset", "custom"),
+        sub(slider(Tab::Controls, "Camera", "Free Cam Speed",
+                   "Horizontal turn speed of the free camera (deg/s).", "CameraSpeed", "200", kCamYawSpeeds, " deg/s"),
+            "PadStyle", "modern|tiger"),
+        sub(slider(Tab::Controls, "Camera", "Free Cam Pitch Speed",
+                   "Vertical pitch speed of the free camera (deg/s).", "CameraPitchSpeed", "80", kCamPitchSpeeds, " deg/s"),
+            "PadStyle", "modern|tiger"),
+        sub(toggle(Tab::Controls, "Camera", "Invert Camera X-Axis",
+                   "Flip left/right on the free camera.\nBrawl dodges are unaffected.", "CameraInvertX", false),
+            "PadStyle", "modern|tiger"),
+        sub(toggle(Tab::Controls, "Camera", "Invert Camera Y-Axis",
+                   "Flip up/down on the free camera.\nBrawl dodges are unaffected.", "CameraInvertY", false),
+            "PadStyle", "modern|tiger"),
         toggle(Tab::Controls, "Camera", "Steady Idle Cam",
                "Holds the camera steady when Gene stamps his foot in idle.", "SteadyIdleCamera", false),
         choice(Tab::Controls, "Controller", "Menu Controls",

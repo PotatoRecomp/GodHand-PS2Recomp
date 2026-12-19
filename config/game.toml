@@ -1731,6 +1731,56 @@ address = 0x001f778c
 name = "gh_buck_breaker_prompt_text"
 replace = true
 
+# Batch 3: Modern Controls, Free Camera, Radar Yaw, and Enemy View Free-Cam Facing (src/gameplay/camera.cpp).
+[[hook]]
+address = 0x0013a2b8
+name = "gh_cam_yaw"
+replace = true
+
+[[hook]]
+address = 0x00143f58
+name = "gh_radar_yaw"
+
+[[hook]]
+address = 0x00208ca8
+name = "gh_em_facing"
+
+[[hook]]
+address = 0x002096d8
+name = "gh_em_facing_sp"
+
+[[hook]]
+address = 0x00263528
+name = "gh_em_facing"
+
+[[hook]]
+address = 0x00216988
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x002175d8
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x00217774
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x00217850
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x00217d9c
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x002187a4
+name = "gh_em_facing_s1"
+
+[[hook]]
+address = 0x0020f834
+name = "gh_em_spot"
+
 # Sony PS2 SDK & middleware symbols resolved for HLE
 [symbols]
 sceSifInitRpc = 0x003b2900

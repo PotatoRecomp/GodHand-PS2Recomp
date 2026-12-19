@@ -11,6 +11,7 @@
 #include "game_options.h"
 #include "punish_fit.h"
 #include "roulette_timer.h"
+#include "strafing_tiger.h"
 #include "style_presets.h"
 
 #include "../cheats/cheats.h"
@@ -455,18 +456,18 @@ EE_FUNC(sub_001399A0) {
     __imp__sub_001399A0(ctx);
 }
 
-// Motion pose evaluator (0x00158328): chains Punish Fit float sampling, Roulette Target Select opening replay,
-// and Signal Style Switch arm-swing pose blending.
+// Motion pose evaluator (0x00158328): chains Punish Fit float sampling, Strafing Tiger side-steps (innermost),
+// Roulette Target Select opening replay, and Signal Style Switch arm-swing pose blending (outermost).
 EE_FUNC(sub_00158328) {
     gh_punish_fit::onMotionSample(ctx);
     const uint32_t obj = ctx.gpr[4].u32[0];
     if (!g_replay.active || obj != g_replay.gene || !inGuest(obj)) {
-        __imp__sub_00158328(ctx);
+        gh_strafing_tiger_pose(ctx, __imp__sub_00158328);
         gh_style_pose_apply(ctx);
         return;
     }
     uint8_t* rdram = ctx.rdram;
-    __imp__sub_00158328(ctx);
+    gh_strafing_tiger_pose(ctx, __imp__sub_00158328);
     if (g_replay.bark) {
         g_replay.bark = false;
         for (const OpeningSound& s : g_openingSounds)
@@ -477,7 +478,7 @@ EE_FUNC(sub_00158328) {
     const float real = rd<float>(rdram, obj + 0x430u);
     wr<float>(rdram, obj + 0x430u, std::min(g_replay.clock, real));
     ctx.gpr[4].s64[0] = static_cast<int32_t>(obj);
-    __imp__sub_00158328(ctx);
+    gh_strafing_tiger_pose(ctx, __imp__sub_00158328);
     wr<float>(rdram, obj + 0x430u, real);
     for (uint32_t i = 0; i < 3u; ++i) std::memcpy(rdram + obj + 0x310u + 0x30u * i, root[i], 16);
     gh_style_pose_apply(ctx);

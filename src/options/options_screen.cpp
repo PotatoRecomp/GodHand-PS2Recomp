@@ -15,6 +15,7 @@
 #include "../gameplay/audio_mixer.h"
 #include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
+#include "../gameplay/modern_controls.h"
 #include "../gameplay/style_presets.h"
 #include "../widescreen/hud_layout.h"
 
@@ -212,6 +213,8 @@ namespace
     constexpr const char *kRenderers[] = {"dx11", "dx12", "vulkan"};                // app::Renderer's order
 #endif
     constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
+    constexpr const char *kPadStyles[] = {"classic", "modern", "tiger"};
+    constexpr const char *kSwitchings[] = {"toggle", "brawl", "cam"};
     constexpr const char *kCameraPresets[] = {"ps2", "wider", "widest", "action", "custom"};
     constexpr const char *kMenuButtons[] = {"classic", "western", "japanese"};
     constexpr const char *kSoundModes[] = {"mono", "stereo", "prologic2"};          // the game's 0, 1, 2
@@ -234,6 +237,13 @@ namespace
 #else
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
 #endif
+        g_values["PadStyle"] = kPadStyles[std::min(gh_control_style, 2u)];
+        g_values["Switching"] = kSwitchings[std::min(gh_control_switching, 2u)];
+        g_values["ModernAuto"] = flag(gh_modern_auto);
+        g_values["CameraSpeed"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_cam_yaw_speed)), 40, 400));
+        g_values["CameraPitchSpeed"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_cam_pitch_speed)), 20, 250));
+        g_values["CameraInvertX"] = flag(gh_cam_invert_x);
+        g_values["CameraInvertY"] = flag(gh_cam_invert_y);
         g_values["CameraPreset"] = kCameraPresets[std::min(gh_camera_preset, 4u)];
         g_values["FieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fov)), 50, 200));
         g_values["FightFieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fight_fov)), 50, 200));
@@ -350,7 +360,26 @@ namespace
         {
             std::lock_guard lock(app::UiLock());
             app::Settings &s = app::Get();
-            if (id == "CameraPreset")
+            if (id == "PadStyle")
+            {
+                const uint32_t prev = gh_control_style;
+                gh_control_style = indexOf(kPadStyles, value, 0u);
+                if (prev == 0u && gh_control_style >= 1u && gh_control_switching > 2u)
+                    gh_control_switching = 1u;
+            }
+            else if (id == "Switching")
+                gh_control_switching = indexOf(kSwitchings, value, 1u);
+            else if (id == "ModernAuto")
+                gh_modern_auto = on;
+            else if (id == "CameraSpeed")
+                gh_cam_yaw_speed = std::clamp(static_cast<float>(std::atoi(value.c_str())), 40.0f, 400.0f);
+            else if (id == "CameraPitchSpeed")
+                gh_cam_pitch_speed = std::clamp(static_cast<float>(std::atoi(value.c_str())), 20.0f, 250.0f);
+            else if (id == "CameraInvertX")
+                gh_cam_invert_x = on;
+            else if (id == "CameraInvertY")
+                gh_cam_invert_y = on;
+            else if (id == "CameraPreset")
             {
                 const uint32_t idx = indexOf(kCameraPresets, value, 0u);
                 gh_camera_apply_preset(idx);

@@ -10,8 +10,11 @@
 #include "audio_mixer.h"
 #include "buck_breaker.h"
 #include "deadzone.h"
+#include "modern_controls.h"
 #include "punish_fit.h"
 #include "punter_plate.inc"
+#include "radar_glow.h"
+#include "strafing_tiger.h"
 #include "style_presets.h"
 
 #include "../common/guest_call.h"
@@ -318,11 +321,13 @@ void gh_game_options_init() {
     gh_sprint_traversal_init();
     gh_style_presets_init();
     gh_punish_fit::init();
+    gh_modern_init();
 }
 
 void gh_game_options_pad(input::Pad& p) {
     gh_menu_buttons_note_rx(p.rx);
     gh_style_presets_pad(p);
+    gh_modern_pad_filter(p);
 }
 
 void gh_apply_stick_deadzone(input::Pad& p) {
@@ -342,6 +347,8 @@ void gh_game_options_frame(ps2::CpuContext& ctx) {
     gh_style_presets_frame(ctx);
     gh_buck_breaker_frame(ctx);
     gh_punish_fit::frame(ctx);
+    gh_strafing_tiger_frame(ctx);
+    gh_radar_glow_frame(ctx.rdram);
 }
 
 void gh_punter_plate_apply(uint8_t* rdram, uint32_t listAddr, uint32_t count) {

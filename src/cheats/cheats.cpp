@@ -5,6 +5,7 @@
 #include "cheats.h"
 
 #include "../gameplay/game_options.h"
+#include "../gameplay/modern_controls.h"
 #include "cpu/ee_abi.h"
 
 #include <algorithm>
@@ -119,6 +120,7 @@ EE_MID_HOOK(gh_cheat_invincible) {
 
 // Gene's damage step func_0012C0F8, right after HP -= damage ($s1 = Gene): God mode keeps HP >= 1.
 EE_MID_HOOK(gh_cheat_player_damage) {
+    gh_modern_note_contact();
     const uint32_t obj = ctx.gpr[17].u32[0];
     if (on(kGod) && inRam(obj, 0x600) && rd<int16_t>(ctx.rdram, obj + kHp) < 1) wr<int16_t>(ctx.rdram, obj + kHp, 1);
 }
@@ -127,6 +129,7 @@ EE_MID_HOOK(gh_cheat_player_damage) {
 EE_MID_HOOK(gh_cheat_enemy_damage) {
     const uint32_t obj = ctx.gpr[17].u32[0];
     if (!inRam(obj, 0x600)) return;
+    gh_modern_note_contact();
     if (on(kOneHit))
         wr<int16_t>(ctx.rdram, obj + kHp, 0);
     else if (on(kNoDeath) && rd<int16_t>(ctx.rdram, obj + kHp) < 1)
