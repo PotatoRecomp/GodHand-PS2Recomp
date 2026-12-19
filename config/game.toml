@@ -1131,6 +1131,16 @@ name = "gh_fps60_emitter_sync_acc"
 address = 0x002ea3e4
 name = "gh_fps60_esp07_feedback"
 
+# Cap esp07 radial zoom-blur pass count under Smoke & Dust Reduced/Off (sub_002E9D48, src/common/filters.cpp).
+[[hook]]
+address = 0x002e9dc4
+name = "gh_esp07_cap_passes"
+
+# Skip unused 0x0E00 -> 0x3C00 copy before esp07 Pass 0 (Pass 0 reads 0x0000, never 0x3C00; src/common/filters.cpp).
+[[hook]]
+address = 0x002ea734
+name = "gh_esp07_skip_unused_copy"
+
 # Scale effect RGB fade factor by sqrt(dRGB) at 60 FPS alongside km_fps60_effect_fade_a_r (sub_002FC1A0, src/fps60/fps60.cpp).
 [[hook]]
 address = 0x002fc7f0

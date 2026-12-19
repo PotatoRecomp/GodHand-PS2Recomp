@@ -433,13 +433,17 @@ EE_MID_HOOK(gh_fps60_esp07_feedback) {
     std::memcpy(&fs, ctx.rdram + est + 704u, sizeof(fs));
     std::memcpy(&fh, ctx.rdram + est + 708u, sizeof(fh));
     const uint64_t uage = static_cast<uint64_t>(static_cast<uint32_t>(age_i));
-    if (uage <= fs || uage < static_cast<uint64_t>(fs) + static_cast<uint64_t>(fh)) return;
-    float dA = 0.0f;
-    std::memcpy(&dA, ctx.rdram + esp + 436u, sizeof(dA));
-    if (!std::isfinite(dA) || dA <= 0.0f || dA >= 1.0f) return;
+    float scale = 0.65f; // fade-in / hold / dA>=1: tame 60 Hz double-feedback without dimming Frame 0
+    if (uage > fs && uage >= static_cast<uint64_t>(fs) + static_cast<uint64_t>(fh)) {
+        float dA = 0.0f;
+        std::memcpy(&dA, ctx.rdram + esp + 436u, sizeof(dA));
+        if (std::isfinite(dA) && dA > 0.0f && dA < 1.0f) {
+            scale = dA;
+        }
+    }
     const float falloff = std::bit_cast<float>(ctx.fpr[0]);
     if (std::isfinite(falloff)) {
-        ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * dA);
+        ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * scale);
     }
 }
 

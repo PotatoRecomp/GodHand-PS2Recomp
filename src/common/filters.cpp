@@ -56,6 +56,31 @@ EE_MID_HOOK_BOOL(gh_filter_esp_draw) {
     return true;
 }
 
+EE_MID_HOOK(gh_esp07_cap_passes) {
+    // Runs at 0x002E9DC4 inside sub_002E9D48 (esp07 radial zoom-blur, SLUS_215.03), right after
+    // `addiu $s7, $v0, -1` and before `bltz $s7, L_002ea74c`. Each extra pass ping-pongs
+    // 0x0E00 <-> 0x3C00 (2 render-pass switches per pass), choking mobile tile GPUs during
+    // multi-esp07 bursts (e.g. Demon Spawn EST[58] with 4 esp07s = up to 34 RP switches/frame)
+    // and compounding additive brightness by (1 + a)^(iters - 1).
+    const uint32_t mode = gh_smoke_effects;
+    if (mode == 0u) return;
+    const int32_t max_last_idx = (mode >= 2u) ? 0 : 1; // Off: 1 pass (0 copies), Reduced: <=2 passes
+    if (ctx.gpr[23].s32[0] > max_last_idx) {
+        ctx.gpr[23].s64[0] = static_cast<int64_t>(max_last_idx);
+    }
+}
+
+EE_MID_HOOK(gh_esp07_skip_unused_copy) {
+    // Runs at 0x002EA734 inside sub_002E9D48 right before `jal sub_002FF8A0` (SLUS_215.03).
+    // At this point $s7 (gpr[23]) already holds `pass_idx - 1` loaded from sp+188: Pass 0 has
+    // $s7 < 0 and samples 0x0000 (previous display buffer), never 0x3C00. Clearing a4 (gpr[8])
+    // skips the unused sub_002FA620(0x0E00 -> 0x3C00) copy before Pass 0 (saves 2 RP switches
+    // per esp07 with zero visual change).
+    if (ctx.gpr[23].s32[0] < 0) {
+        ctx.gpr[8].u64[0] = 0ull;
+    }
+}
+
 EE_MID_HOOK(gh_select_depth_filter) {
     // Every Filter_main (0x002A0940) pass except sub_0029F7D8 (0x0100, pure PSMCT32)
     // writes a scratch HW RT (0x2800) and re-samples it as PSMT8H with a CLUT. Because
