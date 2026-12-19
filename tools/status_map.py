@@ -45,7 +45,7 @@ HARDWARE = [
 
 COLORS = {"ours": "#2ea043", "dead": "#196c2e", "compiled": "#3a74d0", "problems": "#d29922", "unused": "#3d434b"}
 LEGEND = [("ours", "Our own code"), ("dead", "No longer needed (behind our code)"),
-          ("compiled", "Original code, compiled for x64"), ("problems", "Ours, open problems"),
+          ("compiled", "Original code, compiled for x64 / arm64"), ("problems", "Ours, open problems"),
           ("unused", "Never called")]
 FONT = "font-family='Segoe UI, Helvetica, Arial, sans-serif'"
 CELL = 8  # one function: a 7 px square and a 1 px gap
@@ -60,7 +60,7 @@ def library_of(addr):
 
 def read_functions():
     src = open("generated/game/ee_func_mapping.cpp", encoding="utf-8").read()
-    return {int(a, 16): n for a, n in re.findall(r'\{ 0x([0-9a-f]{8})u, &\w+, "([^"]*)" \}', src)}
+    return {int(a, 16): n for a, n in re.findall(r'\{ 0x([0-9a-f]{8})u, &\w+, "([^"]*)"[^}]*\}', src)}
 
 
 def read_replaced(funcs):
@@ -84,6 +84,7 @@ def read_code(funcs):
                         r"\(uint32_t\)\((-?\d+)\)\)\)")
     for path in glob.glob("generated/game/ee_recomp.*.cpp"):
         for name, body in body_re.findall(open(path, encoding="utf-8").read()):
+            body = re.sub(r"\n\s*if \(c\.mod_mask .*", "", body, count=1)  # the mod-ELF guard every function opens with
             f, out, hi = int(name, 16), set(), {}
             for call, lui_reg, lui_val, add_dst, add_src, add_imm in tok_re.findall(body):
                 if call:
@@ -226,7 +227,7 @@ def main():
 
     x = left
     for label, value, color in [("libraries rewritten", f"{round(100 * rewritten / in_use)}%", COLORS["ours"]),
-                                ("compiled for x64", f"{round(100 * count['compiled'] / in_use)}%", COLORS["compiled"]),
+                                ("compiled ahead of time", f"{round(100 * count['compiled'] / in_use)}%", COLORS["compiled"]),
                                 ("interpreted", "stage overlays", COLORS["unused"])]:
         part, w = badge(x, 16, label, value, color)
         svg.append(part)
@@ -272,8 +273,8 @@ def main():
         svg.append(f"<rect x='{x}' y='{y - 9}' width='10' height='10' fill='{COLORS[kind]}'/>"
                    f"<text x='{x + 15}' y='{y}' fill='#c9d1d9' font-size='10' {FONT}>{text}</text>")
         x += 15 + int(len(text) * 5.2) + 22
-    notes = ["The main executable is compiled ahead of time to x64. Stage code loaded from the disc (overlay modules) "
-             "runs in an interpreter.",
+    notes = ["The main executable is compiled ahead of time to x64 (Windows) and arm64 (Android). Stage code loaded from "
+             "the disc (overlay modules), and functions a modded disc changes, run in an interpreter.",
              "Percentages count functions in use only. From tools/status_map.py on SLUS_215.03; borders between "
              "libraries are our reading, the game has no symbols."]
     for i, note in enumerate(notes):

@@ -1,9 +1,9 @@
 <svg xmlns='http://www.w3.org/2000/svg' width='980' height='724' viewBox='0 0 980 724'>
 <rect width='980' height='724' rx='8' fill='#0d1117'/>
 <rect x='20' y='16' width='177' height='20' rx='4' fill='#30363d'/><rect x='169' y='16' width='28' height='20' rx='4' fill='#2ea043'/><rect x='169' y='16' width='6' height='20' fill='#2ea043'/><text x='28' y='30' fill='#e6edf3' font-size='11' font-family='Segoe UI, Helvetica, Arial, sans-serif'>libraries rewritten</text><text x='176' y='30' fill='#ffffff' font-size='11' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>5%</text>
-<rect x='207' y='16' width='163' height='20' rx='4' fill='#30363d'/><rect x='335' y='16' width='35' height='20' rx='4' fill='#3a74d0'/><rect x='335' y='16' width='6' height='20' fill='#3a74d0'/><text x='215' y='30' fill='#e6edf3' font-size='11' font-family='Segoe UI, Helvetica, Arial, sans-serif'>compiled for x64</text><text x='342' y='30' fill='#ffffff' font-size='11' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>95%</text>
-<rect x='380' y='16' width='205' height='20' rx='4' fill='#30363d'/><rect x='473' y='16' width='112' height='20' rx='4' fill='#3d434b'/><rect x='473' y='16' width='6' height='20' fill='#3d434b'/><text x='388' y='30' fill='#e6edf3' font-size='11' font-family='Segoe UI, Helvetica, Arial, sans-serif'>interpreted</text><text x='480' y='30' fill='#ffffff' font-size='11' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>stage overlays</text>
-<text x='20' y='74' fill='#e6edf3' font-size='13' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>PS2 libraries: 177 of the 3425 functions in use are replaced</text><text x='20' y='89' fill='#8b949e' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>one square = one function; 354 more are on the disc but never called</text>
+<rect x='207' y='16' width='205' height='20' rx='4' fill='#30363d'/><rect x='377' y='16' width='35' height='20' rx='4' fill='#3a74d0'/><rect x='377' y='16' width='6' height='20' fill='#3a74d0'/><text x='215' y='30' fill='#e6edf3' font-size='11' font-family='Segoe UI, Helvetica, Arial, sans-serif'>compiled ahead of time</text><text x='384' y='30' fill='#ffffff' font-size='11' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>95%</text>
+<rect x='422' y='16' width='205' height='20' rx='4' fill='#30363d'/><rect x='515' y='16' width='112' height='20' rx='4' fill='#3d434b'/><rect x='515' y='16' width='6' height='20' fill='#3d434b'/><text x='430' y='30' fill='#e6edf3' font-size='11' font-family='Segoe UI, Helvetica, Arial, sans-serif'>interpreted</text><text x='522' y='30' fill='#ffffff' font-size='11' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>stage overlays</text>
+<text x='20' y='74' fill='#e6edf3' font-size='13' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>PS2 libraries: 177 of the 3423 functions in use are replaced</text><text x='20' y='89' fill='#8b949e' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>one square = one function; 356 more are on the disc but never called</text>
 <text x='20' y='115' fill='#e6edf3' font-size='10' font-weight='600' font-family='Segoe UI, Helvetica, Arial, sans-serif'>CRI ADX, Sofdec</text>
 <text x='363' y='115' fill='#8b949e' font-size='9' text-anchor='end' font-family='Segoe UI, Helvetica, Arial, sans-serif'>1%</text>
 <rect x='20' y='120' width='7' height='7' fill='#2ea043'/>
@@ -2300,8 +2300,8 @@
 <rect x='116' y='544' width='7' height='7' fill='#3a74d0'/>
 <rect x='124' y='544' width='7' height='7' fill='#3a74d0'/>
 <rect x='132' y='544' width='7' height='7' fill='#3a74d0'/>
-<rect x='140' y='544' width='7' height='7' fill='#3a74d0'/>
-<rect x='148' y='544' width='7' height='7' fill='#3a74d0'/>
+<rect x='140' y='544' width='7' height='7' fill='#3d434b'/>
+<rect x='148' y='544' width='7' height='7' fill='#3d434b'/>
 <rect x='156' y='544' width='7' height='7' fill='#3d434b'/>
 <rect x='164' y='544' width='7' height='7' fill='#3d434b'/>
 <rect x='172' y='544' width='7' height='7' fill='#3d434b'/>
@@ -3821,9 +3821,9 @@
 <rect x='818.6' y='605.9' width='136.9' height='37.6' fill='#2ea043'/><text x='887.1' y='628.7' fill='#ffffff' font-size='11' font-weight='600' text-anchor='middle' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Cards</text>
 <rect x='20' y='661' width='10' height='10' fill='#2ea043'/><text x='35' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Our own code</text>
 <rect x='119' y='661' width='10' height='10' fill='#196c2e'/><text x='134' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>No longer needed (behind our code)</text>
-<rect x='332' y='661' width='10' height='10' fill='#3a74d0'/><text x='347' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Original code, compiled for x64</text>
-<rect x='530' y='661' width='10' height='10' fill='#d29922'/><text x='545' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Ours, open problems</text>
-<rect x='665' y='661' width='10' height='10' fill='#3d434b'/><text x='680' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Never called</text>
-<text x='20' y='692' fill='#8b949e' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>The main executable is compiled ahead of time to x64. Stage code loaded from the disc (overlay modules) runs in an interpreter.</text>
+<rect x='332' y='661' width='10' height='10' fill='#3a74d0'/><text x='347' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Original code, compiled for x64 / arm64</text>
+<rect x='571' y='661' width='10' height='10' fill='#d29922'/><text x='586' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Ours, open problems</text>
+<rect x='706' y='661' width='10' height='10' fill='#3d434b'/><text x='721' y='670' fill='#c9d1d9' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Never called</text>
+<text x='20' y='692' fill='#8b949e' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>The main executable is compiled ahead of time to x64 (Windows) and arm64 (Android). Stage code loaded from the disc (overlay modules), and functions a modded disc changes, run in an interpreter.</text>
 <text x='20' y='706' fill='#8b949e' font-size='10' font-family='Segoe UI, Helvetica, Arial, sans-serif'>Percentages count functions in use only. From tools/status_map.py on SLUS_215.03; borders between libraries are our reading, the game has no symbols.</text>
 </svg>
