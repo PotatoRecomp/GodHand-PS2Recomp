@@ -1126,6 +1126,17 @@ name = "gh_fps60_step"
 address = 0x003038bc
 name = "gh_fps60_emitter_sync_acc"
 
+# Compensate 60 FPS temporal feedback accumulation on additive esp07 radial blur (sub_002E9D48, src/fps60/fps60.cpp).
+[[hook]]
+address = 0x002ea3e4
+name = "gh_fps60_esp07_feedback"
+
+# Scale effect RGB fade factor by sqrt(dRGB) at 60 FPS alongside km_fps60_effect_fade_a_r (sub_002FC1A0, src/fps60/fps60.cpp).
+[[hook]]
+address = 0x002fc7f0
+name = "gh_fps60_effect_fade_rgb_r"
+replace = true
+
 # Scale cTaskWork::sleep duration in 60 FPS mode (prevents r301 pirate ship cannon softlock; src/fps60/fps60.cpp).
 [[hook]]
 address = 0x002d5aac

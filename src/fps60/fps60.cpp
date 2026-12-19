@@ -211,6 +211,10 @@ void flushSeqTick(uint8_t* rdram) {
     }
 #include "hooks.inc"
 
+// tools/fps60_port.py skipped effectFadeRgb (0x002FC7F0, SLUS_215.03) because body.inc has fadeRoot immediately
+// above it without a blank line; wire it here alongside hooks.inc so RGB fades at sqrt(dRGB) like alpha.
+FPS60_HOOK_R(gh_fps60_effect_fade_rgb, effectFadeRgb)
+
 // Rearmed's conditional patches: the 60 FPS mode runs the patch's word in place of the game's.
 EE_MID_HOOK_BOOL(gh_fps60_alt) { return g_fps60; }
 
@@ -386,18 +390,57 @@ EE_MID_HOOK(gh_fps60_step) {
 }
 
 // Normal 30 FPS emit join of sub_003035D0 (0x003038BC, SLUS_215.03; mode=0, intv=0).
-// The non-slow branch (0x00303880) jumps here with $v1 == 0 without updating em+0x22C (acc, initialized to 1.0 in
-// sub_00302790). Without syncing acc to frac(em+0x180), switching 30 -> 60 while floor(t) is still in [delay+1, end]
-// fires a duplicate emit (e.g. a second permanent cBloom). Slow-path entry lands after sub_002FA350 with $v1 != 0.
+// The non-slow branch (0x00303880) jumps here with $v1 == 0 without checking or updating em+0x22C (acc, initialized
+// to 1.0 in sub_00302790):
+// - 30 -> 60 while floor(t) stays in [delay+1, end]: syncing acc = frac(t) stops a duplicate slow-path emit.
+// - 60 -> 30 after an earlier sub-step already emitted (acc reset to 0.0, frac(t) > 0): suppress the duplicate
+//   30 FPS emit by clearing $v0 (emit count) before syncing acc = frac(t).
 EE_MID_HOOK(gh_fps60_emitter_sync_acc) {
     if (kamite::g_fps60 || ctx.gpr[3].u32[0] != 0u) return;
     const uint32_t em = ctx.gpr[18].u32[0];
     if (em < 0x100000u || em > PS2_RDRAM_SIZE - 0x230u) return;
-    float t = 0.0f;
+    float t = 0.0f, acc = 0.0f;
     std::memcpy(&t, ctx.rdram + em + 0x180u, sizeof(t));
+    std::memcpy(&acc, ctx.rdram + em + 0x22Cu, sizeof(acc));
     if (!std::isfinite(t) || t < 0.0f) return;
     const float frac = t - std::floor(t);
+    if (frac > 1e-3f && std::isfinite(acc) && acc + 1e-3f < frac) {
+        SET_GPR_U32(&ctx, 2, 0u);
+    }
     std::memcpy(ctx.rdram + em + 0x22Cu, &frac, sizeof(frac));
+}
+
+// Radial zoom-blur post-effect sub_002E9D48 (esp07; 0x002EA3E4, SLUS_215.03, right after `jal sub_002EA798`).
+// Pass 0 ($s7 == 0) additively samples the previous frame's display buffer (after last frame's esp07), creating
+// temporal feedback. At 60 FPS the effect runs twice as many feedback steps per 30 Hz fade step while alpha decays
+// by sqrt(dA) per vblank, overexposing additive (blend_id == 1) bursts (demon / roulette ulti effects). Once past
+// Frame 0 and inside the EST fade-out window (age_i > fs && age_i >= fs + fh), scale Pass 0's distance falloff ($f0)
+// by dA (esp+0x1B4) so 60 FPS temporal accumulation matches 30 FPS without dimming initial impact or hold frames.
+EE_MID_HOOK(gh_fps60_esp07_feedback) {
+    if (!kamite::g_fps60 || ctx.gpr[23].u64[0] != 0ull) return;
+    const uint32_t esp = ctx.gpr[20].u32[0];
+    if (esp < 0x100000u || esp > PS2_RDRAM_SIZE - 0x300u) return;
+    if (ctx.rdram[esp + 583u] != 1u) return;
+    float age = 0.0f;
+    int16_t age_i = 0;
+    std::memcpy(&age, ctx.rdram + esp + 564u, sizeof(age));
+    std::memcpy(&age_i, ctx.rdram + esp + 558u, sizeof(age_i));
+    if (!std::isfinite(age) || age <= 0.75f || age_i <= 0) return;
+    uint32_t est = 0u;
+    std::memcpy(&est, ctx.rdram + esp + 272u, sizeof(est));
+    if (est < 0x100000u || est > PS2_RDRAM_SIZE - 0x2F0u) return;
+    uint32_t fs = 0u, fh = 0u;
+    std::memcpy(&fs, ctx.rdram + est + 704u, sizeof(fs));
+    std::memcpy(&fh, ctx.rdram + est + 708u, sizeof(fh));
+    const uint64_t uage = static_cast<uint64_t>(static_cast<uint32_t>(age_i));
+    if (uage <= fs || uage < static_cast<uint64_t>(fs) + static_cast<uint64_t>(fh)) return;
+    float dA = 0.0f;
+    std::memcpy(&dA, ctx.rdram + esp + 436u, sizeof(dA));
+    if (!std::isfinite(dA) || dA <= 0.0f || dA >= 1.0f) return;
+    const float falloff = std::bit_cast<float>(ctx.fpr[0]);
+    if (std::isfinite(falloff)) {
+        ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * dA);
+    }
 }
 
 // Scripted waits (cTaskWork::sleep at 0x002D5AA0, `sh a1, 0xE(a0)` at 0x002D5AAC, SLUS_215.03):
