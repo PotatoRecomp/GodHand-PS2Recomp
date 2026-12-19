@@ -10,6 +10,18 @@ namespace kamite::settings
 {
     namespace
     {
+        constexpr Choice kCameraPresets[] = {{"ps2", "PS2", "PS2"},
+                                             {"wider", "Wider", "WIDER"},
+                                             {"widest", "Widest", "WIDEST"},
+                                             {"action", "Action", "ACTION"},
+                                             {"custom", "Custom", "CUSTOM"}};
+        constexpr int kFovs[] = {50,  55,  60,  65,  70,  75,  80,  85,  90,  95,  100, 105, 110, 115, 120, 125,
+                                 130, 135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200};
+        constexpr int kZoomOuts[] = {0,  5,  10, 15, 20, 25, 30, 35, 40, 45, 50,
+                                     55, 60, 65, 70, 75, 80, 85, 90, 95, 100};
+        constexpr int kTilts[] = {-15, -10, -5, 0, 5, 10, 15, 20, 25, 30};
+        constexpr int kMixVolumes[] = {0,  5,  10, 15, 20, 25, 30, 35, 40, 45, 50,
+                                       55, 60, 65, 70, 75, 80, 85, 90, 95, 100};
         constexpr Choice kMenuButtons[] = {{"classic", "Classic (PS2)", "CLASSIC"},
                                            {"western", "Western", "WESTERN"},
                                            {"japanese", "Japanese", "JAPANESE"}};
@@ -120,6 +132,23 @@ namespace kamite::settings
     // The order is Rearmed's.
     const Setting kSettings[] = {
         // ---- Controls -------------------------------------------------------------------------------------------
+        gameList(choice(Tab::Controls, "Camera", "Camera Preset",
+                        "PS2: original view. Wider / Widest / Action: pulled back.\nCustom: fine-tune FOV, distance & tilt.",
+                        "CameraPreset", "ps2", kCameraPresets)),
+        sub(slider(Tab::Controls, "Camera", "Field of View",
+                   "Camera field of view while exploring (100% = PS2 default).", "FieldOfView", "100", kFovs),
+            "CameraPreset", "custom"),
+        sub(slider(Tab::Controls, "Camera", "Fight FOV",
+                   "Camera field of view during fights (100% = PS2 default).", "FightFieldOfView", "100", kFovs),
+            "CameraPreset", "custom"),
+        sub(slider(Tab::Controls, "Camera", "Camera Distance",
+                   "Pulls the camera further back behind Gene.", "CameraZoomOut", "0", kZoomOuts),
+            "CameraPreset", "custom"),
+        sub(slider(Tab::Controls, "Camera", "Camera Tilt",
+                   "Tilts the camera higher or lower (-15 to +30 degrees).", "CameraTilt", "0", kTilts, " deg"),
+            "CameraPreset", "custom"),
+        toggle(Tab::Controls, "Camera", "Steady Idle Cam",
+               "Holds the camera steady when Gene stamps his foot in idle.", "SteadyIdleCamera", false),
         choice(Tab::Controls, "Controller", "Menu Controls",
                "Western: bottom button confirms; right cancels.\nJapanese: right button confirms; bottom cancels.",
                "MenuButtons", "classic", kMenuButtons),
@@ -215,6 +244,15 @@ namespace kamite::settings
         // ---- Gameplay -------------------------------------------------------------------------------------------
         toggle(Tab::Gameplay, "Speed & Feed", "60 FPS", "Play at a smooth sexy silky 60FPS.\nLeave OFF if you want the OG experience.",
                "Fps60", false),
+        toggle(Tab::Gameplay, "Style Shuffle", "Moveset Presets",
+               "Save up to 4 movesets (S/E/X/Y) in your save.\nTechniques: L2 / R2 cycle. In play: D-pad switches.",
+               "StyleSwitching", false),
+        sub(toggle(Tab::Gameplay, "Style Shuffle", "Signal Style Switch",
+                   "Gene calls out, swings his arm & flashes when switching styles.", "StyleSignal", true),
+            "StyleSwitching"),
+        toggle(Tab::Gameplay, "Style Shuffle", "Buck Breaker",
+               "Pick Gene's stun punish on the Techniques screen.\nWith Moveset Presets on, each style keeps its own.",
+               "BuckBreaker", false),
         toggle(Tab::Gameplay, "Move & Groove", "Click-Stick Dash",
                "Press & hold L3 to dash forward.", "L3Dash", false),
         toggle(Tab::Gameplay, "Move & Groove", "Busta-Chan Jive",
@@ -261,6 +299,9 @@ namespace kamite::settings
 #ifdef PS2RECOMP_ANDROID
         gameList(choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
                         kSoundModes)),
+        slider(Tab::Sound, "Sound", "Music", "Background music volume.", "MusicVolume", "100", kMixVolumes),
+        slider(Tab::Sound, "Sound", "Sound Effects", "Combat, UI & world sound effects volume.", "EffectsVolume", "100", kMixVolumes),
+        slider(Tab::Sound, "Sound", "Voices", "Character voices & cutscene audio volume.", "VoicesVolume", "100", kMixVolumes),
         toggle(Tab::Sound, "Sound", "Roulette Ratchet", "When you flick, it clicks.", "RouletteRatchet", false),
         slider(Tab::Sound, "Output", "Master Volume", "Master audio volume (0% - 100%).", "AudioVolume", "85", kVolumes),
         toggle(Tab::Sound, "Output", "Mute Audio", "Silence all game audio.", "AudioMute", false),
@@ -268,6 +309,9 @@ namespace kamite::settings
 #else
         choice(Tab::Sound, "Sound", "Mode", "Select between monaural,\nstereo, or surround sound.", "SoundMode", "stereo",
                kSoundModes),
+        slider(Tab::Sound, "Sound", "Music", "Background music volume.", "MusicVolume", "100", kMixVolumes),
+        slider(Tab::Sound, "Sound", "Sound Effects", "Combat, UI & world sound effects volume.", "EffectsVolume", "100", kMixVolumes),
+        slider(Tab::Sound, "Sound", "Voices", "Character voices & cutscene audio volume.", "VoicesVolume", "100", kMixVolumes),
         toggle(Tab::Sound, "Sound", "Roulette Ratchet", "When you flick, it clicks.", "RouletteRatchet", false),
 #endif
     };

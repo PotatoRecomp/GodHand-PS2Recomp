@@ -4,6 +4,7 @@
 #include "hw/spu2.h"
 #include "kernel/hle_install.h"
 #include "kernel/runtime.h"
+#include "../gameplay/audio_mixer.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -108,8 +109,16 @@ void Rd9Sound::rpc(CpuContext& c, uint32_t fno, uint32_t packet, uint32_t size) 
         }
         if (v.flags) {
             const int16_t note = static_cast<int16_t>(mem::read16(c, cmd + 24));
-            const uint16_t left = mem::read16(c, cmd + 26);
-            const uint16_t right = mem::read16(c, cmd + 28);
+            const float sfx_gain = gh_effects_gain();
+            const auto scale_vol = [sfx_gain](uint16_t raw) -> uint16_t {
+                // SPU2 voice volume bits 0..14 are signed 15-bit linear amplitude (bit 15 = sweep mode, never set here).
+                if (raw & 0x8000u) return raw;
+                const int16_t s = static_cast<int16_t>(static_cast<int16_t>(raw << 1) >> 1);
+                const int32_t scaled = std::clamp(static_cast<int32_t>(std::lround(static_cast<float>(s) * sfx_gain)), -16384, 16383);
+                return static_cast<uint16_t>(scaled & 0x7FFFu);
+            };
+            const uint16_t left = scale_vol(mem::read16(c, cmd + 26));
+            const uint16_t right = scale_vol(mem::read16(c, cmd + 28));
             if (!(v.flags & 2) || note != v.note) {
                 const double pitch = 4096.0 * v.rate / 48000.0 * std::exp2(note / 1536.0);
                 spu.set_param(0x0200 | entry, static_cast<uint16_t>(std::min(16383.0, pitch)));

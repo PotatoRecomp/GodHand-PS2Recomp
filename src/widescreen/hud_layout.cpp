@@ -18,6 +18,7 @@
 // HUD / menu layout switches are left out; add them with the features that need them.
 #include "hud_layout.h"
 
+#include "../gameplay/style_presets.h"
 #include "app/app.h"
 #include "core/log.h"
 #include "cpu/ee_abi.h"
@@ -41,14 +42,35 @@ constexpr uint32_t kJukeBox = 0x1F5EE4u, kGameOver = 0x13DB40u, kPetitDevilFade 
 constexpr uint32_t kBlackJack = 0x1D5194u, kSlots = 0x1E7460u, kMoneyTrans = 0x1439E0u, kMoneyPopTrans = 0x143A4Cu;
 constexpr uint32_t kMoneyText = 0x9Cu, kMoneyShadow = 0xA0u; // cCockMoney's two text entries (also the action prompt)
 constexpr uint32_t kPlayerBar = 0xF0000001u, kRadar = 0xF0000002u, kRoulette = 0xF0000003u, kMoney = 0xF0000004u,
-                   kMiddleBoss = 0xF0000006u;
+                   kRadarLetters = 0xF0000005u, kMiddleBoss = 0xF0000006u;
 constexpr uint32_t kEnt = 0x04u, kEntNum = 0x0Cu, kEntSize = 0xACu, kDrawX = 0x50u; // cIDBase / cIDBaseEnt
+constexpr float kRadarNudgeX = 0.0f, kRadarNudgeY = 8.0f;
+constexpr float kMoneyExtraY = 8.0f, kMoneyMinY = 80.0f;
+constexpr float kActiveShare = 0.776f, kLetterHalfH = 7.5f, kLetterHalfW = 5.5f;
+constexpr float kLetterGap = 1.5f, kOutlineStep = 1.0f;
 
 uint32_t read32(const uint8_t* rdram, uint32_t a) {
     uint32_t v;
     std::memcpy(&v, rdram + (a & kRamMask), 4);
     return v;
 }
+void write32(uint8_t* rdram, uint32_t a, uint32_t v) { std::memcpy(rdram + (a & kRamMask), &v, 4); }
+
+struct Box {
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    bool valid() const { return x0 < x1 && y0 < y1; }
+};
+struct SquareSeen {
+    uint32_t entry = 0u;
+    Box box;
+};
+Box g_radarSeen, g_radarBox;
+SquareSeen g_squaresSeen[16];
+int g_squareCount = 0;
+uint32_t g_ringEntry = 0u;
+int g_radarListSeen = -1, g_radarPosSeen = 0x7FFFFFFF, g_radarList = -1, g_radarPos = 0;
+bool g_radarShown = false;
+int g_glyphIndex = 0;
 
 struct Extent { float x0, x1; };
 struct Context { bool active = false; uint32_t key = 0; float anchor = 0.0f; };
@@ -151,6 +173,7 @@ void extend(uint32_t key, float x0, float x1) {
 // n vertices, x at +16*i (y at +4), GS units: screen*16 + offset (0 for the glyph drawer).
 void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
     const auto at = [v](int i, int k) { int32_t x; std::memcpy(&x, v + 16 * i + 4 * k, 4); return x; };
+    const auto put = [v](int i, int k, int32_t val) { std::memcpy(v + 16 * i + 4 * k, &val, 4); };
     const float width = screenWidth(rdram);
     const int32_t offset = withOffset ? gsOffset(rdram) : 0;
     const int32_t yOffset = withOffset ? static_cast<int32_t>(read32(rdram, kScreenYOffset)) * 16 : 0;
@@ -162,6 +185,47 @@ void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
     }
     if (g_inIdTrans && g_idCaller == kGameOver && !g_ownClaimed) g_menuSeen = true; // the Continue screen
     if (g_ctx.active && g_ctx.key == kPlayerBar) g_playerBarSeen = true;
+    // Nudge the minimap and gold counter down when Style S/E/X/Y letters sit round the minimap.
+    if (g_ctx.active && !menuNow() && x1 - x0 < 0.9f * width && gh_style_letters_on_radar() &&
+        (g_ctx.key == kRadar || (g_ctx.key == kMoney && y0 >= kMoneyMinY))) {
+        const float dx = kRadarNudgeX;
+        const float dy = kRadarNudgeY + (g_ctx.key == kMoney ? kMoneyExtraY : 0.0f);
+        for (int i = 0; i < n; ++i) {
+            xs[i] += dx;
+            put(i, 0, static_cast<int32_t>(std::lround(xs[i] * 16.0f)) + offset);
+            put(i, 1, at(i, 1) + static_cast<int32_t>(std::lround(dy * 16.0f)));
+        }
+        x0 += dx;
+        x1 += dx;
+        y0 += dy;
+        y1 += dy;
+    }
+    if (g_ctx.active && g_ctx.key == kRadar && x1 - x0 < 0.9f * width && !menuNow()) {
+        if (g_inIdTrans && g_entry >= 0x100000u && g_curLayout >= 0x100000u) {
+            const uint8_t mode = rdram[(g_curLayout + 0x46u) & kRamMask];
+            const int list = (mode == 6u) ? rdram[(g_entry + 0x8Du) & kRamMask] : mode;
+            int16_t pos = 0;
+            std::memcpy(&pos, rdram + ((g_entry + 0x8Eu) & kRamMask), sizeof(pos));
+            if (g_radarListSeen < 0) g_radarListSeen = list;
+            if (list == g_radarListSeen) g_radarPosSeen = std::min<int>(g_radarPosSeen, pos);
+        }
+        g_radarSeen.x0 = std::min(g_radarSeen.x0, x0);
+        g_radarSeen.x1 = std::max(g_radarSeen.x1, x1);
+        g_radarSeen.y0 = std::min(g_radarSeen.y0, y0);
+        g_radarSeen.y1 = std::max(g_radarSeen.y1, y1);
+        if (g_inIdTrans && g_entry >= 0x100000u && std::fabs((x1 - x0) - (y1 - y0)) <= 1.0f && x1 - x0 >= 20.0f) {
+            int i = 0;
+            while (i < g_squareCount && g_squaresSeen[i].entry != g_entry) ++i;
+            if (i == g_squareCount && g_squareCount < 16) g_squaresSeen[g_squareCount++] = SquareSeen{g_entry, Box{}};
+            if (i < g_squareCount) {
+                Box& b = g_squaresSeen[i].box;
+                b.x0 = std::min(b.x0, x0);
+                b.x1 = std::max(b.x1, x1);
+                b.y0 = std::min(b.y0, y0);
+                b.y1 = std::max(b.y1, y1);
+            }
+        }
+    }
     if (n >= 2 && x1 - x0 >= 0.9f * width) {
         // Full width and height in a non-HUD layout: a menu's background (fades are drawn outside any layout;
         // letterbox bars are thin).
@@ -201,12 +265,52 @@ void setRegion(const uint8_t* rdram, uint32_t key) {
     const float width = screenWidth(rdram);
     g_ctx = g_regionCtx = Context{true, key, anchorFor(key, 0.5f * width, width)};
 }
+void placeStyleGlyph(uint8_t* rdram, uint32_t at) {
+    if (!g_inIdTrans) return;
+    float ox = 0.0f, oy = 0.0f;
+    const int slot = gh_style_hud_glyph(g_entry, g_glyphIndex++, ox, oy);
+    if (slot < 0) return;
+    auto get = [&](uint32_t a) { return static_cast<float>(static_cast<int32_t>(read32(rdram, a))) / 16.0f; };
+    auto put = [&](uint32_t a, float val) { write32(rdram, a, static_cast<uint32_t>(static_cast<int32_t>(std::lround(val * 16.0f)))); };
+    const float gx0 = get(at), gy0 = get(at + 4u), gx1 = get(at + 0x10u), gy1 = get(at + 0x14u);
+    if (!g_radarShown || !g_radarBox.valid() || menuNow()) {
+        put(at + 0x10u, gx0);
+        put(at + 0x14u, gy0);
+        return;
+    }
+    const float cx = 0.5f * (g_radarBox.x0 + g_radarBox.x1);
+    const float cy = 0.5f * (g_radarBox.y0 + g_radarBox.y1);
+    const float rx = 0.5f * (g_radarBox.x1 - g_radarBox.x0);
+    const float ry = 0.5f * (g_radarBox.y1 - g_radarBox.y0);
+    const float sx = rx / ry;
+    float tx = cx, ty = cy;
+    switch (slot) {
+        case 0: ty = cy - ry * kActiveShare - kLetterGap - kLetterHalfH; break;
+        case 1: tx = cx + rx * kActiveShare + (kLetterGap + kLetterHalfW) * sx; break;
+        case 2: ty = cy + ry * kActiveShare + kLetterGap + kLetterHalfH; break;
+        default: tx = cx - rx * kActiveShare - (kLetterGap + kLetterHalfW) * sx; break;
+    }
+    tx += ox * kOutlineStep * sx;
+    ty += oy * kOutlineStep;
+    const float dx = tx - 0.5f * (gx0 + gx1);
+    const float dy = ty - 0.5f * (gy0 + gy1);
+    put(at, gx0 + dx);
+    put(at + 4u, gy0 + dy);
+    put(at + 0x10u, gx1 + dx);
+    put(at + 0x14u, gy1 + dy);
+}
 } // namespace
 
 namespace hud {
 bool menuActive() { return g_menuAspect.load(std::memory_order_relaxed); }
 bool picture4_3() { return !gh_menu_stretch && menuActive(); }
 void claimOwnScreen() { g_ownClaimed = true; }
+bool radarSlot(int& list, int& pos) {
+    if (g_radarList < 0) return false;
+    list = g_radarList;
+    pos = g_radarPos;
+    return true;
+}
 } // namespace hud
 
 EE_MID_HOOK(gh_hud_line) { gpVertices(ctx, 2); }
@@ -216,7 +320,9 @@ EE_MID_HOOK(gh_hud_sprite) { gpVertices(ctx, 2); }
 
 // func_002A53A8 at 0x2A5704: a glyph's two corners (screen*16, no offset yet) at sp+0x20.
 EE_MID_HOOK(gh_hud_glyph) {
-    narrowVertices(ctx.rdram, ctx.rdram + ((ctx.gpr[29].u32[0] + 0x20u) & kRamMask), 2, false);
+    const uint32_t at = ctx.gpr[29].u32[0] + 0x20u;
+    placeStyleGlyph(ctx.rdram, at);
+    narrowVertices(ctx.rdram, ctx.rdram + (at & kRamMask), 2, false);
 }
 
 // func_0015C410 before "sw $a3,0x40($sp)": one strip vertex's GS x in $a3.
@@ -271,11 +377,21 @@ EE_MID_HOOK(gh_hud_id_begin) {
 // cIDBase_trans before an entry is drawn ($a1). The action prompt ("A :Throw") rides in the gold counter's text
 // entries at the top left: it goes with the left edge, not the minimap.
 EE_MID_HOOK(gh_hud_id_entry) {
-    const uint8_t* rdram = ctx.rdram;
+    uint8_t* rdram = ctx.rdram;
     g_entry = ctx.gpr[5].u32[0] & kRamMask;
+    g_glyphIndex = 0;
     if (g_entryOverride) {
         g_ctx = g_savedCtx;
         g_entryOverride = false;
+    }
+    if (gh_style_on_hud_entry(rdram, g_entry)) {
+        if (!menuNow()) {
+            const float width = screenWidth(rdram);
+            g_savedCtx = g_ctx;
+            g_ctx = Context{true, kRadarLetters, anchorFor(kRadar, width - 0.5f * width * (1.0f - g_edgeShare), width)};
+            g_entryOverride = true;
+        }
+        return;
     }
     if (!g_wide || menuNow() || g_moneyLayout == 0u || g_curLayout != g_moneyLayout) return;
     if (g_entry != (read32(rdram, g_moneyLayout + kMoneyText) & kRamMask) &&
@@ -306,6 +422,31 @@ EE_MID_HOOK(gh_hud_region_end) {
 // Top of every game frame (0x30ADF4).
 EE_MID_HOOK(gh_hud_frame) {
     const uint8_t* rdram = ctx.rdram;
+    g_radarShown = g_radarSeen.valid();
+    if (g_radarShown) {
+        int ring = -1;
+        for (int i = 0; i < g_squareCount; ++i)
+            if (g_squaresSeen[i].entry == g_ringEntry) ring = i;
+        if (ring < 0)
+            for (int i = 0; i < g_squareCount; ++i)
+                if (ring < 0 || g_squaresSeen[i].box.x1 - g_squaresSeen[i].box.x0 >
+                                    g_squaresSeen[ring].box.x1 - g_squaresSeen[ring].box.x0)
+                    ring = i;
+        if (ring >= 0 && g_squaresSeen[ring].box.valid()) {
+            g_ringEntry = g_squaresSeen[ring].entry;
+            g_radarBox = g_squaresSeen[ring].box;
+        } else {
+            g_radarBox = g_radarSeen;
+        }
+    }
+    g_radarSeen = Box{};
+    g_squareCount = 0;
+    if (g_radarListSeen >= 0) {
+        g_radarList = g_radarListSeen;
+        g_radarPos = g_radarPosSeen;
+    }
+    g_radarListSeen = -1;
+    g_radarPosSeen = 0x7FFFFFFF;
     const float aspect = app::OutputAspect();
     g_wide = aspect > 4.0f / 3.0f + 0.01f;
     g_k = g_wide ? (4.0f / 3.0f) / aspect : 1.0f;

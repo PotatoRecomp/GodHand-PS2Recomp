@@ -12,7 +12,10 @@
 #include "../cheats/cheats.h"
 #include "../common/guest_call.h"
 #include "../fps60/fps60.h"
+#include "../gameplay/audio_mixer.h"
+#include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
+#include "../gameplay/style_presets.h"
 #include "../widescreen/hud_layout.h"
 
 extern bool gh_tension_placable;
@@ -209,6 +212,7 @@ namespace
     constexpr const char *kRenderers[] = {"dx11", "dx12", "vulkan"};                // app::Renderer's order
 #endif
     constexpr const char *kAspects[] = {"4:3", "16:9", "auto", "16:10", "21:9", "32:9"}; // app::Settings::aspect_mode
+    constexpr const char *kCameraPresets[] = {"ps2", "wider", "widest", "action", "custom"};
     constexpr const char *kMenuButtons[] = {"classic", "western", "japanese"};
     constexpr const char *kSoundModes[] = {"mono", "stereo", "prologic2"};          // the game's 0, 1, 2
     template <size_t N>
@@ -230,6 +234,12 @@ namespace
 #else
         g_values["Vibration"] = flag(*at(kVibration) != 0u);
 #endif
+        g_values["CameraPreset"] = kCameraPresets[std::min(gh_camera_preset, 4u)];
+        g_values["FieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fov)), 50, 200));
+        g_values["FightFieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fight_fov)), 50, 200));
+        g_values["CameraZoomOut"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_zoom_out)), 0, 100));
+        g_values["CameraTilt"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_tilt)), -15, 30));
+        g_values["SteadyIdleCamera"] = flag(gh_steady_idle_cam);
         g_values["MenuButtons"] = kMenuButtons[std::min(gh_menu_buttons, 2u)];
         g_values["LeftStickDeadzone"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_left_deadzone * 100.0f)), 0, 50));
         g_values["RightStickDeadzone"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_right_deadzone * 100.0f)), 0, 50));
@@ -274,6 +284,9 @@ namespace
         const uint32_t save = rd<uint32_t>(kCoreSavePtr);
         g_values["EnemyLifeGauge"] = flag(!valid(save, kSaveStateBits + 2u) || (rd<uint16_t>(save + kSaveStateBits) & 1u) == 0u);
         g_values["Fps60"] = flag(gh_fps60_setting);
+        g_values["StyleSwitching"] = flag(gh_style_switching);
+        g_values["StyleSignal"] = flag(gh_style_signal);
+        g_values["BuckBreaker"] = flag(gh_buck_breaker);
         g_values["L3Dash"] = flag(gh_l3_dash);
         g_values["SprintTraversal"] = flag(gh_sprint_traversal);
         g_values["BallBusterWomen"] = flag(gh_ball_buster_women);
@@ -291,6 +304,9 @@ namespace
             g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
         g_values["CheatCostume"] = std::to_string(std::min(cheats::g_costume, 4u));
         g_values["CheatRouletteTimer"] = std::to_string(std::min(cheats::g_roulette_timer, 3u));
+        g_values["MusicVolume"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_music_volume * 100.0f)), 0, 100));
+        g_values["EffectsVolume"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_effects_volume * 100.0f)), 0, 100));
+        g_values["VoicesVolume"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_voices_volume * 100.0f)), 0, 100));
         g_values["SoundMode"] = kSoundModes[std::min(rd<uint32_t>(kSoundMode), 2u)];
     }
 
@@ -334,7 +350,26 @@ namespace
         {
             std::lock_guard lock(app::UiLock());
             app::Settings &s = app::Get();
-            if (id == "SwapSticks")
+            if (id == "CameraPreset")
+            {
+                const uint32_t idx = indexOf(kCameraPresets, value, 0u);
+                gh_camera_apply_preset(idx);
+                g_values["FieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fov)), 50, 200));
+                g_values["FightFieldOfView"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_fight_fov)), 50, 200));
+                g_values["CameraZoomOut"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_zoom_out)), 0, 100));
+                g_values["CameraTilt"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_camera_tilt)), -15, 30));
+            }
+            else if (id == "FieldOfView")
+                gh_camera_fov = std::clamp(static_cast<float>(std::atoi(value.c_str())), 50.0f, 200.0f);
+            else if (id == "FightFieldOfView")
+                gh_camera_fight_fov = std::clamp(static_cast<float>(std::atoi(value.c_str())), 50.0f, 200.0f);
+            else if (id == "CameraZoomOut")
+                gh_camera_zoom_out = std::clamp(static_cast<float>(std::atoi(value.c_str())), 0.0f, 100.0f);
+            else if (id == "CameraTilt")
+                gh_camera_tilt = std::clamp(static_cast<float>(std::atoi(value.c_str())), -15.0f, 30.0f);
+            else if (id == "SteadyIdleCamera")
+                gh_steady_idle_cam = on;
+            else if (id == "SwapSticks")
                 gh_swap_sticks = on;
             else if (id == "MenuButtons")
                 gh_menu_buttons = indexOf(kMenuButtons, value, 0u);
@@ -408,6 +443,18 @@ namespace
 #endif
             else if (id == "Fps60")
                 gh_fps60_setting = on;
+            else if (id == "StyleSwitching")
+                gh_style_switching = on;
+            else if (id == "StyleSignal")
+                gh_style_signal = on;
+            else if (id == "BuckBreaker")
+                gh_buck_breaker = on;
+            else if (id == "MusicVolume")
+                gh_music_volume = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 1.0f);
+            else if (id == "EffectsVolume")
+                gh_effects_volume = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 1.0f);
+            else if (id == "VoicesVolume")
+                gh_voices_volume = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.0f, 1.0f);
             else if (id == "L3Dash")
                 gh_l3_dash = on;
             else if (id == "SprintTraversal")

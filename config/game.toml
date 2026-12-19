@@ -1544,6 +1544,193 @@ name = "gh_cheat_costume_init"
 address = 0x002a9a38
 name = "gh_cheat_double_gh_tension"
 
+# Batch 2: Audio Mixers (Music / Voices ADX stream scaling & live reapply, src/gameplay/audio_mixer.cpp).
+[[hook]]
+address = 0x00373ff0
+name = "gh_stream_volume_1"
+
+[[hook]]
+address = 0x003745c0
+name = "gh_stream_volume_n"
+
+[[hook]]
+address = 0x00374070
+name = "gh_stream_gain_1"
+
+[[hook]]
+address = 0x00374650
+name = "gh_stream_gain_n"
+
+# Batch 2: Camera & FOV, Orbit Distance/Tilt, Camera Fade Sweep, Enemy View Cones (src/gameplay/camera.cpp).
+[[hook]]
+address = 0x0013a6e4
+name = "gh_fov_ease_a"
+replace = true
+
+[[hook]]
+address = 0x0013b368
+name = "gh_fov_ease_b"
+replace = true
+
+[[hook]]
+address = 0x0013bbb8
+name = "gh_fov_reset"
+replace = true
+
+[[hook]]
+address = 0x0013a2a8
+name = "gh_cam_pitch_f4"
+replace = true
+
+[[hook]]
+address = 0x0013bacc
+name = "gh_cam_pitch_f4"
+replace = true
+
+[[hook]]
+address = 0x0013b12c
+name = "gh_cam_pitch_f0"
+replace = true
+
+[[hook]]
+address = 0x0013a2f4
+name = "gh_cam_distance"
+replace = true
+
+[[hook]]
+address = 0x0013b15c
+name = "gh_cam_distance"
+replace = true
+
+[[hook]]
+address = 0x0013bb18
+name = "gh_cam_distance"
+replace = true
+
+[[hook]]
+address = 0x002a87e8
+name = "gh_cam_fade_called"
+
+[[hook]]
+address = 0x001388f0
+name = "gh_cam_matrix"
+
+[[hook]]
+address = 0x002126c4
+name = "gh_em_wedge"
+
+[[hook]]
+address = 0x002127d0
+name = "gh_em_wedge"
+
+[[hook]]
+address = 0x00263608
+name = "gh_em_hold_f1"
+
+[[hook]]
+address = 0x00266628
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x002667d4
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00266c60
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00266d1c
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00266dd8
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00266eac
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00266f80
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x0026700c
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x0026712c
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00267370
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x002675e4
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00267b6c
+name = "gh_em_hold_f0"
+
+[[hook]]
+address = 0x00263cf4
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00263fc8
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x0026436c
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00264d80
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x002651ac
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00265340
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00265584
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00267eb8
+name = "gh_em_lunge"
+
+[[hook]]
+address = 0x00267fc8
+name = "gh_em_lunge"
+
+# Batch 2: Moveset Presets S/E/X/S/Y (src/gameplay/style_presets.cpp).
+[[hook]]
+address = 0x002ab1e0
+name = "gh_styles_text"
+
+# Batch 2: Buck Breaker (src/gameplay/buck_breaker.cpp).
+[[hook]]
+address = 0x002dd02c
+name = "gh_buck_breaker_case"
+replace = true
+
+[[hook]]
+address = 0x0016dd78
+name = "gh_buck_breaker_slot"
+
+[[hook]]
+address = 0x001f778c
+name = "gh_buck_breaker_prompt_text"
+replace = true
+
 # Sony PS2 SDK & middleware symbols resolved for HLE
 [symbols]
 sceSifInitRpc = 0x003b2900

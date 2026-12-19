@@ -4,7 +4,10 @@
 #include "core/input.h"
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
+#include "../gameplay/audio_mixer.h"
+#include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
+#include "../gameplay/style_presets.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
 #include "../widescreen/hud_layout.h"
@@ -67,6 +70,11 @@ const app::GameInfo app::kGame = {
         {"menu_stretch", &gh_menu_stretch, nullptr},
         {"sway_bar", &gh_sway_bar, nullptr},
         {"character_detail", &gh_character_detail, nullptr},
+        {"camera_preset", nullptr, &gh_camera_preset},
+        {"steady_idle_cam", &gh_steady_idle_cam, nullptr},
+        {"style_switching", &gh_style_switching, nullptr},
+        {"style_signal", &gh_style_signal, nullptr},
+        {"buck_breaker", &gh_buck_breaker, nullptr},
         {"cheat_god_mode", &cheats::kList[0].on, nullptr},
         {"cheat_invincible", &cheats::kList[1].on, nullptr},
         {"cheat_one_hit_kills", &cheats::kList[2].on, nullptr},
@@ -99,17 +107,28 @@ const app::GameInfo app::kGame = {
     .sliders = {
         {"left_stick_deadzone", "Left Stick Deadzone", "CONTROLS", &gh_left_deadzone, 0.0f, 0.0f, 0.50f, 0.05f, true},
         {"right_stick_deadzone", "Right Stick Deadzone", "CONTROLS", &gh_right_deadzone, 0.0f, 0.0f, 0.50f, 0.05f, true},
+        {"camera_fov", "Field of View (%)", "CONTROLS", &gh_camera_fov, 100.0f, 50.0f, 200.0f, 5.0f, false},
+        {"camera_fight_fov", "Fight FOV (%)", "CONTROLS", &gh_camera_fight_fov, 100.0f, 50.0f, 200.0f, 5.0f, false},
+        {"camera_zoom_out", "Camera Distance (%)", "CONTROLS", &gh_camera_zoom_out, 0.0f, 0.0f, 100.0f, 5.0f, false},
+        {"camera_tilt", "Camera Tilt (deg)", "CONTROLS", &gh_camera_tilt, 0.0f, -15.0f, 30.0f, 5.0f, false},
+        {"music_volume", "Music Volume", "AUDIO", &gh_music_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
+        {"effects_volume", "Sound Effects Volume", "AUDIO", &gh_effects_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
+        {"voices_volume", "Voices Volume", "AUDIO", &gh_voices_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
     },
 #ifdef PS2RECOMP_ANDROID
     // Android's settings menu (routed by section); the same keys as .options, so settings.toml is shared.
     .toggles = {
         {"swap_sticks", "Swap Sticks", "CONTROLS", &gh_swap_sticks, false},
         {"mash_assist", "Mash Assistic", "CONTROLS", &gh_mash_assist, false},
+        {"steady_idle_cam", "Steady Idle Cam", "CONTROLS", &gh_steady_idle_cam, false},
         {"character_detail", "Character Detail", "GRAPHICS", &gh_character_detail, true},
         {"hud_4_3", "4:3 HUD Layout", "INTERFACE", &gh_hud_4_3, false},
         {"menu_stretch", "Menu Stretch", "INTERFACE", &gh_menu_stretch, false},
         {"sway_bar", "Sway Bar", "INTERFACE", &gh_sway_bar, false},
         {"fps60", "60 FPS", "GAMEPLAY", &gh_fps60_setting, false},
+        {"style_switching", "Moveset Presets (S/E/X/Y)", "GAMEPLAY", &gh_style_switching, false},
+        {"style_signal", "Signal Style Switch", "GAMEPLAY", &gh_style_signal, true},
+        {"buck_breaker", "Buck Breaker", "GAMEPLAY", &gh_buck_breaker, false},
         {"l3_dash", "Click-Stick Dash", "GAMEPLAY", &gh_l3_dash, false},
         {"sprint_traversal", "Busta-Chan Jive", "GAMEPLAY", &gh_sprint_traversal, false},
         {"tension_placable", "Tension is Placable", "GAMEPLAY", &gh_tension_placable, false},
@@ -136,6 +155,7 @@ const app::GameInfo app::kGame = {
         {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[11].on, false},
     },
     .choices = {
+        {"camera_preset", "Camera Preset", "CONTROLS", &gh_camera_preset, 0, {"PS2", "Wider", "Widest", "Action", "Custom"}},
         {"menu_buttons", "Menu Controls", "CONTROLS", &gh_menu_buttons, 0, {"Classic", "Western", "Japanese"}},
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
         {"cheat_roulette_timer", "Roulette Timer", "CHEATS", &cheats::g_roulette_timer, 0, {"Default", "2x", "3x", "Unlimited"}},

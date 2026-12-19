@@ -7,8 +7,12 @@
 // - Character Detail / LOD toggle (cModel::Tag_set_scr / Tag_set_rate)
 // - Radial Left/Right Stick Deadzone
 #include "game_options.h"
+#include "audio_mixer.h"
+#include "buck_breaker.h"
 #include "deadzone.h"
+#include "punish_fit.h"
 #include "punter_plate.inc"
+#include "style_presets.h"
 
 #include "../common/guest_call.h"
 #include "../fps60/fps60.h"
@@ -310,9 +314,16 @@ void l3DashFrame(uint8_t* rdram) {
 }
 }  // namespace
 
-void gh_game_options_init() { gh_sprint_traversal_init(); }
+void gh_game_options_init() {
+    gh_sprint_traversal_init();
+    gh_style_presets_init();
+    gh_punish_fit::init();
+}
 
-void gh_game_options_pad(const input::Pad& p) { gh_menu_buttons_note_rx(p.rx); }
+void gh_game_options_pad(input::Pad& p) {
+    gh_menu_buttons_note_rx(p.rx);
+    gh_style_presets_pad(p);
+}
 
 void gh_apply_stick_deadzone(input::Pad& p) {
     gh_input::applyRadialDeadzone(p.lx, p.ly, gh_left_deadzone);
@@ -326,6 +337,11 @@ void gh_game_options_frame(ps2::CpuContext& ctx) {
     deadPanFrame(ctx);
     gh_sway_bar_frame(ctx.rdram);
     gh_sprint_traversal_frame(ctx);
+    gh_audio_mixer_frame(ctx);
+    gh_camera_frame();
+    gh_style_presets_frame(ctx);
+    gh_buck_breaker_frame(ctx);
+    gh_punish_fit::frame(ctx);
 }
 
 void gh_punter_plate_apply(uint8_t* rdram, uint32_t listAddr, uint32_t count) {

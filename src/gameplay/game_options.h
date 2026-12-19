@@ -35,11 +35,21 @@ extern float gh_right_deadzone;        // Controls: Right Stick Deadzone (0.0 ..
 extern bool gh_sway_bar;               // Interface: Sway Bar
 extern bool gh_character_detail;       // Graphics: Character Detail (true = full models, false = PS2 LOD)
 
+// Batch 2 Rearmed game options (Camera & FOV, Steady Idle Cam).
+extern uint32_t gh_camera_preset;      // 0=PS2, 1=Wider, 2=Widest, 3=Action, 4=Custom
+extern float gh_camera_fov;            // 50..200 (%)
+extern float gh_camera_fight_fov;      // 50..200 (%)
+extern float gh_camera_zoom_out;       // 0..100 (%)
+extern float gh_camera_tilt;           // -15..30 (deg)
+extern bool gh_steady_idle_cam;
+
 // Host-side initialization & frame dispatch.
 void gh_game_options_init();
 void gh_game_options_frame(ps2::CpuContext& ctx);
-void gh_game_options_pad(const input::Pad& p);
+void gh_game_options_pad(input::Pad& p);
 void gh_apply_stick_deadzone(input::Pad& p);
+void gh_camera_apply_preset(uint32_t idx);
+void gh_camera_frame();
 
 // SNR2 overlay option patches (r020 SkipIntro + UnlockHard).
 std::vector<OptOverlayPatch> gh_overlay_opt_patches(const uint8_t* rdram, uint32_t base, uint32_t size);
