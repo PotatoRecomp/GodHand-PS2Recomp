@@ -364,6 +364,29 @@ namespace screen_draw
 
     void wantFont(const std::string &path) { g_fonts.push_back(Font{path}); }
     void wantPicture(const std::string &path, float heightShare) { g_pictures.push_back(Picture{path, heightShare}); }
+    void wantRgba(const std::string &path, int w, int h, std::vector<uint8_t> rgba)
+    {
+        if (w <= 0 || h <= 0 || rgba.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4u)
+            return;
+        for (Picture &p : g_pictures)
+        {
+            if (p.path == path)
+            {
+                p.w = w;
+                p.h = h;
+                p.rgba = std::move(rgba);
+                p.tried = true;
+                return;
+            }
+        }
+        Picture p;
+        p.path = path;
+        p.w = w;
+        p.h = h;
+        p.rgba = std::move(rgba);
+        p.tried = true;
+        g_pictures.push_back(std::move(p));
+    }
     void setBackdrop(const std::string &path)
     {
         g_backdrop = path;

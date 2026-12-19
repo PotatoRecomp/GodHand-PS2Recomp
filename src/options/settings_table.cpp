@@ -98,6 +98,9 @@ namespace kamite::settings
                                               {"1", "2x Longer", "2X"},
                                               {"2", "3x Longer", "3X"},
                                               {"3", "Unlimited", "UNLIMITED"}};
+        constexpr Choice kSmokeEffects[] = {{"full", "Full", "FULL"},
+                                            {"reduced", "Reduced", "REDUCED"},
+                                            {"off", "Off", "OFF"}};
         constexpr int kMoneys[] = {85, 90, 95, 100, 105, 110, 115, 120, 125, 130};
         constexpr const char *kMisque = "Misqu\xC3\xA9 & Risqu\xC3\xA9";
 
@@ -225,6 +228,9 @@ namespace kamite::settings
         toggle(Tab::Graphics, "Effects", "Character Detail",
                "Full character models at any distance.\nTurn OFF on low-end phones for PS2 distance LOD.",
                "CharacterDetail", true),
+        gameList(choice(Tab::Graphics, "Effects", "Smoke & Dust",
+                        "Dust & smoke clouds from hits, slams & environments.\nReduced or Off boosts FPS on low-end phones.",
+                        "SmokeEffects", "full", kSmokeEffects)),
         toggle(Tab::Graphics, "Textures", "Custom Textures", "Load replacement textures from textures/replacements/.", "CustomTextures",
                true),
         toggle(Tab::Graphics, "Textures", "Dump Textures", "Save textures seen in-game into textures/dumps/.", "DumpTextures", false),
@@ -261,6 +267,9 @@ namespace kamite::settings
         toggle(Tab::Graphics, "Effects", "Character Detail",
                "Full character models at any distance.\nTurn OFF to use the PS2's simpler distance models.",
                "CharacterDetail", true),
+        gameList(choice(Tab::Graphics, "Effects", "Smoke & Dust",
+                        "Dust & smoke clouds from hits, slams & environments.\nReduced or Off lowers heavy alpha overdraw.",
+                        "SmokeEffects", "full", kSmokeEffects)),
 
         // ---- Interface ------------------------------------------------------------------------------------------
         wideOnly(choice(Tab::Interface, "HUD", "HUD Layout",

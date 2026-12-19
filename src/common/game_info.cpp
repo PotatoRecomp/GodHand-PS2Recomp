@@ -2,6 +2,10 @@
 #include "app/keys.h"
 #include "app/menu.h"
 #include "core/input.h"
+#ifndef PS2RECOMP_ANDROID
+#include <imgui.h>
+#endif
+#include "../common/smoke_filter.h"
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
 #include "../gameplay/audio_mixer.h"
@@ -43,6 +47,56 @@ static void init() {
     gh_game_options_init();
 }
 
+#ifndef PS2RECOMP_ANDROID
+static void drawPcStylesMenuRows() {
+    const GhStyleSnapshot snap = gh_style_presets_snapshot();
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.78f, 1.0f, 1.0f));
+    ImGui::TextUnformatted("STYLES (S / E / X / Y)");
+    ImGui::PopStyleColor();
+    ImGui::Separator();
+
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.70f, 0.78f, 1.0f));
+    ImGui::TextWrapped("Techniques: L2/R2 or keys 0-4 cycle styles. In play: D-pad (Up/Right/Down/Left) or keys 1-4 switch.");
+    ImGui::PopStyleColor();
+
+    if (!snap.valid) {
+        ImGui::TextDisabled("No save data in memory yet (start or load a game to view & switch styles).");
+        return;
+    }
+
+    static const char* const kStyleLabels[5] = {"None", "S (Up)", "E (Right)", "X (Down)", "Y (Left)"};
+    for (int at = 0; at <= 4; ++at) {
+        const int slot = at - 1;
+        const bool isOn = (slot < 0) ? (snap.active < 0) : (snap.active == slot);
+        const bool isUsed = (slot < 0) || ((snap.used & (1u << slot)) != 0u);
+        if (at > 0) ImGui::SameLine();
+        ImGui::PushID(at);
+        if (isOn) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.44f, 0.85f, 1.0f));
+        }
+        char btn[40];
+        std::snprintf(btn, sizeof(btn), "%s%s", kStyleLabels[at], (!isUsed && slot >= 0) ? "*" : "");
+        if (ImGui::Button(btn)) {
+            gh_style_presets_select(at);
+        }
+        if (isOn) ImGui::PopStyleColor();
+        ImGui::PopID();
+    }
+
+    static const char* const kSetLabels[6] = {"Square chain", "Triangle", "Cross", "Down+Square", "Down+Triangle", "Down+Cross"};
+    ImGui::Spacing();
+    for (int s = 0; s < 6; ++s) {
+        ImGui::TextWrapped("%s: %s", kSetLabels[s], snap.equipped[s].c_str());
+    }
+    if (!snap.status.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.90f, 0.55f, 1.0f));
+        ImGui::TextUnformatted(snap.status.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+#endif
+
 const app::GameInfo app::kGame = {
     .title = L"God Hand",
     .short_title = L"God Hand",
@@ -73,6 +127,7 @@ const app::GameInfo app::kGame = {
         {"menu_stretch", &gh_menu_stretch, nullptr},
         {"sway_bar", &gh_sway_bar, nullptr},
         {"character_detail", &gh_character_detail, nullptr},
+        {"smoke_effects", nullptr, &gh_smoke_effects},
         {"camera_preset", nullptr, &gh_camera_preset},
         {"steady_idle_cam", &gh_steady_idle_cam, nullptr},
         {"control_style", nullptr, &gh_control_style},
@@ -127,8 +182,7 @@ const app::GameInfo app::kGame = {
         {"voices_volume", "Voices Volume", "AUDIO", &gh_voices_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
         {"money", "Money", "GAMEPLAY", &gh_money, 1.0f, 0.85f, 1.30f, 0.05f, true},
     },
-#ifdef PS2RECOMP_ANDROID
-    // Android's settings menu (routed by section); the same keys as .options, so settings.toml is shared.
+    // Game toggles & choices (shared by Android Settings and PC F10 ImGui; same keys as .options).
     .toggles = {
         {"swap_sticks", "Swap Sticks", "CONTROLS", &gh_swap_sticks, false},
         {"mash_assist", "Mash Assistic", "CONTROLS", &gh_mash_assist, false},
@@ -175,10 +229,13 @@ const app::GameInfo app::kGame = {
         {"control_switching", "Brawl Switching", "CONTROLS", &gh_control_switching, 1, {"Toggle (R3)", "Hold to Brawl (L1)", "Hold to Cam (L1)"}},
         {"camera_preset", "Camera Preset", "CONTROLS", &gh_camera_preset, 0, {"PS2", "Wider", "Widest", "Action", "Custom"}},
         {"menu_buttons", "Menu Controls", "CONTROLS", &gh_menu_buttons, 0, {"Classic", "Western", "Japanese"}},
+        {"smoke_effects", "Smoke & Dust", "GRAPHICS", &gh_smoke_effects, 0, {"Full", "Reduced", "Off"}},
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
         {"cheat_roulette_timer", "Roulette Timer", "CHEATS", &cheats::g_roulette_timer, 0, {"Default", "2x", "3x", "Unlimited"}},
     },
+#ifndef PS2RECOMP_ANDROID
+    .menu_extra_rows = drawPcStylesMenuRows,
+#endif
     .ui_active = screen_draw::active,
     .game_frame_count = gh_game_frame_count,
-#endif
 };

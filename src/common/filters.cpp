@@ -1,3 +1,5 @@
+#include "smoke_filter.h"
+
 #include "app/app.h"
 #include "core/log.h"
 #include "cpu/ee_abi.h"
@@ -5,6 +7,54 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+
+uint32_t gh_smoke_effects = 0u;
+
+namespace {
+constexpr uint32_t kGuestRamMin = 0x00100000u;
+constexpr uint32_t kGuestRamMax = 0x01FF0000u;
+
+inline bool isValidGuestPtr(uint32_t addr, uint32_t bytes) noexcept {
+    return addr >= kGuestRamMin && addr <= (kGuestRamMax - bytes);
+}
+} // namespace
+
+EE_MID_HOOK_BOOL(gh_filter_esp_draw) {
+    // Replaces `lw $v1, 44($v0)` at 0x002FB474 inside TransEsp__Fv (0x002FB310, SLUS_215.03):
+    //   $v0 (gpr[2])  = espWork vtable pointer
+    //   $a1 (gpr[5])  = espWork*
+    //   $s0 (gpr[16]) = pool slot index (0..1023)
+    // Returning false executes the original `lw $v1, 44($v0)`; returning true keeps the overridden $v1.
+    const uint32_t mode = gh_smoke_effects;
+    if (mode == 0u) {
+        return false;
+    }
+
+    const uint32_t work = ctx.gpr[5].u32[0];
+    if (!isValidGuestPtr(work, 1024u)) {
+        return false;
+    }
+
+    gh_smoke::EspDrawInfo info{};
+    info.esp_id = ctx.rdram[work + gh_smoke::kEspOffId];
+    info.blend_id = ctx.rdram[work + gh_smoke::kEspOffBlendId];
+    info.slot_index = ctx.gpr[16].u32[0];
+
+    uint32_t est = 0u;
+    std::memcpy(&est, ctx.rdram + work + gh_smoke::kEspOffEst, 4);
+    if (isValidGuestPtr(est, 752u)) {
+        info.has_est = true;
+        std::memcpy(&info.tex_type, ctx.rdram + est + gh_smoke::kEstOffTexType, 2);
+        info.tex_id = ctx.rdram[est + gh_smoke::kEstOffTexId];
+    }
+
+    if (!gh_smoke::shouldSkipEspDraw(mode, info)) {
+        return false;
+    }
+
+    ctx.gpr[3].s64[0] = static_cast<int64_t>(static_cast<int32_t>(gh_smoke::kNoopEspDrawVa));
+    return true;
+}
 
 EE_MID_HOOK(gh_select_depth_filter) {
     // Every Filter_main (0x002A0940) pass except sub_0029F7D8 (0x0100, pure PSMCT32)

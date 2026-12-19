@@ -11,6 +11,7 @@ namespace screen_draw
     // the share of the screen's height it is drawn at (it is kept that size: ImGui's textures have no mipmaps).
     void wantFont(const std::string &path);
     void wantPicture(const std::string &path, float heightShare);
+    void wantRgba(const std::string &path, int w, int h, std::vector<uint8_t> rgba);
     // The backdrop drawn under the items, cropped to the window's shape (the wall).
     void setBackdrop(const std::string &path);
     // app::GameInfo::window: a new ImGui context (the first window, a renderer switch). Puts the fonts and pictures in

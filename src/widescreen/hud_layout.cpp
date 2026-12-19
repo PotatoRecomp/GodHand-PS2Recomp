@@ -401,6 +401,15 @@ EE_MID_HOOK(gh_hud_id_entry) {
         g_entryOverride = false;
     }
     if (gh_style_on_hud_entry(rdram, g_entry)) {
+        if (!gh_style_letters_on_radar()) {
+            if (g_wide && !menuNow()) {
+                const float width = screenWidth(rdram);
+                g_savedCtx = g_ctx;
+                g_ctx = Context{true, g_entry, anchorFromExtent(0.0f, 0.2f * width, width)};
+                g_entryOverride = true;
+            }
+            return;
+        }
         if (!menuNow()) {
             const float width = screenWidth(rdram);
             g_savedCtx = g_ctx;

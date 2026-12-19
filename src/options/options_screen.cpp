@@ -7,10 +7,12 @@
 
 #include "options_overlay.h"
 #include "options_pages.h"
+#include "presets.h"
 #include "screen_draw.h"
 #include "settings_table.h"
 #include "../cheats/cheats.h"
 #include "../common/guest_call.h"
+#include "../common/smoke_filter.h"
 #include "../fps60/fps60.h"
 #include "../gameplay/audio_mixer.h"
 #include "../gameplay/bone_tweaks.h"
@@ -33,15 +35,19 @@ extern bool gh_tension_placable;
 #include "core/input.h"
 #include "core/log.h"
 #include "cpu/ee_abi.h"
+#include "elf/iso9660.h"
 #include "kernel/runtime.h"
 
 #include <cmath>
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -83,10 +89,10 @@ namespace
 
     enum class Action : uint8_t
     {
-        Controls, Display, Graphics, Interface, Gameplay, Sound, Patches, Credits, LoadGame, ResetGame, Restore, Exit,
+        Presets, Controls, Display, Graphics, Interface, Gameplay, Sound, Patches, Credits, LoadGame, ResetGame, Restore, Exit,
     };
     using Row = options_overlay::Row;
-    // Rearmed's rows and help (PRESETS, DEBUG SETTINGS and CREDITS left out: this port has none of them yet).
+    constexpr Row kPresetsText{"PRESETS", "Pre-configured settings templates for lazy\npeople who don't want to mess around."};
     constexpr Row kControlsText{"CONTROLS",
 #ifdef PS2RECOMP_ANDROID
                                 "Touch, vibration & input settings."
@@ -121,16 +127,17 @@ namespace
     constexpr const char *kResetQuestion = "Would you really like to reset?";              // the game's own
     constexpr const char *kRestoreQuestion = "Set every option back to its default?";
 
-    constexpr Row kPauseText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
-                                  kSoundText,    kPatchesText, kCreditsText,  kLoadText,      kResetText,
-                                  kRestoreText,  kExitText};
-    constexpr Action kPauseActions[] = {Action::Controls, Action::Display,  Action::Graphics,  Action::Interface, Action::Gameplay,
-                                        Action::Sound,    Action::Patches,  Action::Credits,   Action::LoadGame,  Action::ResetGame,
-                                        Action::Restore,  Action::Exit};
-    constexpr Row kTitleText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
-                                  kSoundText,    kPatchesText, kCreditsText,  kRestoreText,   kExitText};
-    constexpr Action kTitleActions[] = {Action::Controls, Action::Display, Action::Graphics, Action::Interface, Action::Gameplay,
-                                        Action::Sound,    Action::Patches, Action::Credits,  Action::Restore,   Action::Exit};
+    constexpr Row kPauseText[] = {kPresetsText,  kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
+                                  kSoundText,    kPatchesText,  kCreditsText, kLoadText,     kResetText,     kRestoreText,
+                                  kExitText};
+    constexpr Action kPauseActions[] = {Action::Presets,  Action::Controls,  Action::Display,   Action::Graphics, Action::Interface,
+                                        Action::Gameplay, Action::Sound,     Action::Patches,   Action::Credits,  Action::LoadGame,
+                                        Action::ResetGame, Action::Restore,  Action::Exit};
+    constexpr Row kTitleText[] = {kPresetsText,  kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
+                                  kSoundText,    kPatchesText,  kCreditsText, kRestoreText,  kExitText};
+    constexpr Action kTitleActions[] = {Action::Presets,  Action::Controls, Action::Display, Action::Graphics, Action::Interface,
+                                        Action::Gameplay, Action::Sound,    Action::Patches, Action::Credits,  Action::Restore,
+                                        Action::Exit};
 
     struct Kind
     {
@@ -261,6 +268,10 @@ namespace
         g_values["SwapSticks"] = flag(gh_swap_sticks);
         g_values["MashAssist"] = flag(gh_mash_assist);
         g_values["CharacterDetail"] = flag(gh_character_detail);
+        {
+            static constexpr const char *kSmokeModes[] = {"full", "reduced", "off"};
+            g_values["SmokeEffects"] = kSmokeModes[std::min(gh_smoke_effects, 2u)];
+        }
         g_values["HudLayout"] = gh_hud_4_3 ? "4:3" : "16:9";
         g_values["SwayBar"] = flag(gh_sway_bar);
         g_values["AspectRatio"] = kAspects[std::min(s.aspect_mode, 5u)];
@@ -417,6 +428,11 @@ namespace
                 gh_mash_assist = on;
             else if (id == "CharacterDetail")
                 gh_character_detail = on;
+            else if (id == "SmokeEffects")
+            {
+                static constexpr const char *kSmokeModes[] = {"full", "reduced", "off"};
+                gh_smoke_effects = indexOf(kSmokeModes, value, 0u);
+            }
             else if (id == "HudLayout")
                 gh_hud_4_3 = (value == "4:3");
             else if (id == "SwayBar")
@@ -668,6 +684,10 @@ namespace
         bool quitArmed = false; // EXIT confirmed once: a second confirm quits
         bool inPage = false;
         int pageCursor = 0, pageScroll = 0;
+        // PRESETS carousel state
+        int presetShown = 0, presetFrom = 0, presetDir = 0;
+        std::chrono::steady_clock::time_point presetTurnStart{};
+        bool presetAsking = false, presetYes = false;
     };
     Screen g_screen[2];
     struct TitleSwitch
@@ -680,7 +700,198 @@ namespace
     std::vector<const char *> g_creditUrls;
     std::vector<std::string> g_patchRowIds;
     std::vector<bool> g_patchRowEnabled;
+    constexpr int kCustomSlot = presets::kCount;
+    std::string g_presetPhoto[presets::kCount + 1];
+    struct PresetTextCache
+    {
+        int slot = -1;
+        float aspect = 0.0f;
+        options_overlay::PresetFit fit;
+    };
+    PresetTextCache g_presetText[presets::kCount + 1];
+    options_overlay::PresetsView g_presetsView;
+    options_overlay::Page g_presetsPage{"PRESETS", nullptr, 0};
+    constexpr const char *kPresetAskQuestion = "Replace your custom settings?";
     float g_aspect = 16.0f / 9.0f;
+
+    int presetOfSlot(int slot) { return slot >= presets::kCount ? presets::kCustom : slot; }
+    int slotOfPreset(int preset) { return preset < 0 ? kCustomSlot : preset; }
+
+    const options_overlay::PresetFit &presetFit(int slot)
+    {
+        PresetTextCache &t = g_presetText[std::clamp(slot, 0, kCustomSlot)];
+        if (t.slot != slot || std::fabs(t.aspect - g_aspect) > 0.001f)
+        {
+            const presets::Text &text = presets::text(presetOfSlot(slot));
+            t.fit = options_overlay::fitPresetText(text.tagline, text.band, g_aspect, presetOfSlot(slot) != presets::kCustom);
+            t.slot = slot;
+            t.aspect = g_aspect;
+        }
+        return t.fit;
+    }
+
+    void openPresets(Screen &s)
+    {
+        s.presetShown = slotOfPreset(presets::current(g_values));
+        s.presetFrom = s.presetShown;
+        s.presetDir = 0;
+        s.presetAsking = false;
+        s.presetYes = false;
+    }
+
+    void buildPresetsView(const Screen &s)
+    {
+        const int now = presets::current(g_values);
+        const int slot = s.inPage ? s.presetShown : slotOfPreset(now);
+        const presets::Text &text = presets::text(presetOfSlot(slot));
+        const options_overlay::PresetFit &fit = presetFit(slot);
+        options_overlay::PresetsView &v = g_presetsView;
+        v = options_overlay::PresetsView{};
+        v.name = text.title;
+        v.art = g_presetPhoto[static_cast<size_t>(std::clamp(slot, 0, kCustomSlot))].c_str();
+        v.artAspect = presets::kPhotoAspect;
+        v.inUse = (slot == slotOfPreset(now));
+        v.tagline = text.tagline;
+        v.help = fit.band.c_str();
+        v.helpCap = fit.bandCap;
+        v.taglineCap = fit.taglineCap;
+        v.asking = s.inPage && s.presetAsking;
+        v.yes = s.presetYes;
+        v.question = kPresetAskQuestion;
+        if (s.inPage && s.presetDir != 0)
+        {
+            const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.presetTurnStart).count() /
+                            options_overlay::kPresetTurnSeconds;
+            if (t < 1.0f)
+            {
+                const int from = std::clamp(s.presetFrom, 0, kCustomSlot);
+                v.fromName = presets::text(presetOfSlot(from)).title;
+                v.fromArt = g_presetPhoto[static_cast<size_t>(from)].c_str();
+                v.turnDir = s.presetDir;
+                v.turnT = std::max(t, 0.0f);
+            }
+        }
+    }
+
+    void applyPreset(ps2::CpuContext &c, int preset)
+    {
+        const auto changed = presets::write(g_values, preset);
+        for (const settings::Setting *st : changed)
+        {
+            if (st)
+                apply(c, *st, false, false);
+        }
+        if (!changed.empty())
+        {
+#ifdef PS2RECOMP_ANDROID
+            {
+                std::lock_guard lock(app::UiLock());
+                ps2::android_host::ApplySettings();
+            }
+#endif
+            g_saveDirty = true;
+            flushSave();
+        }
+        readValues();
+    }
+
+    void preparePresetPhotos()
+    {
+        ps2::Runtime *rt = app::ActiveRuntime();
+        if (!rt || !rt->iso || !rt->iso->is_open())
+            return;
+        auto afsOpt = rt->iso->find_file("_DATA.AFS");
+        auto fstOpt = rt->iso->find_file("GODHAND.FST");
+        if (!afsOpt || !fstOpt || fstOpt->size < 16u || fstOpt->size > 8u * 1024u * 1024u)
+            return;
+
+        auto le32 = [](const std::vector<uint8_t> &b, size_t o) -> uint32_t {
+            if (o + 4u > b.size())
+                return 0u;
+            return static_cast<uint32_t>(b[o]) | (static_cast<uint32_t>(b[o + 1]) << 8) |
+                   (static_cast<uint32_t>(b[o + 2]) << 16) | (static_cast<uint32_t>(b[o + 3]) << 24);
+        };
+
+        std::vector<uint8_t> head(8u);
+        if (rt->iso->read_file_bytes(*afsOpt, 0u, head.data(), 8u) != 8u || std::memcmp(head.data(), "AFS", 3) != 0)
+            return;
+        const uint32_t afsCount = le32(head, 4u);
+        if (afsCount == 0u || afsCount > 100000u)
+            return;
+
+        std::vector<uint8_t> toc(16u + 8u * static_cast<size_t>(afsCount));
+        if (rt->iso->read_file_bytes(*afsOpt, 0u, toc.data(), toc.size()) != toc.size())
+            return;
+
+        std::vector<uint8_t> fst(fstOpt->size);
+        if (rt->iso->read_file_bytes(*fstOpt, 0u, fst.data(), fst.size()) != fst.size() ||
+            std::memcmp(fst.data(), "FST", 3) != 0)
+            return;
+        const uint32_t stringsOff = le32(fst, 8u), entriesOff = le32(fst, 12u);
+        if (stringsOff > fst.size() || entriesOff > fst.size() || stringsOff > entriesOff)
+            return;
+
+        auto lowerStr = [](std::string s) {
+            for (char &ch : s)
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            return s;
+        };
+        auto nameAt = [&](uint32_t o) {
+            std::string s;
+            for (size_t i = stringsOff + o; i < entriesOff && fst[i] != 0u; ++i)
+                s.push_back(static_cast<char>(fst[i]));
+            return s;
+        };
+        std::map<std::string, uint32_t> paths;
+        std::function<void(uint32_t, const std::string &, int)> walk = [&](uint32_t o, const std::string &prefix, int depth) {
+            if (depth > 16)
+                return;
+            for (;; o += 12u)
+            {
+                const size_t at = entriesOff + o;
+                if (at + 12u > fst.size())
+                    return;
+                const uint8_t type = fst[at];
+                const uint32_t name = le32(fst, at + 4u), val = le32(fst, at + 8u);
+                if (type == 3u)
+                    return;
+                const std::string p = prefix.empty() ? nameAt(name) : prefix + "/" + nameAt(name);
+                if (type == 1u)
+                    walk(val, p, depth + 1);
+                else if (type == 2u)
+                    paths[lowerStr(p)] = val;
+                else
+                    return;
+            }
+        };
+        walk(0u, {}, 0);
+
+        int loaded = 0;
+        for (int slot = 0; slot <= kCustomSlot; ++slot)
+        {
+            const presets::Text &pt = presets::text(presetOfSlot(slot));
+            const std::string discPath = presets::photoPath(pt.photo);
+            const auto it = paths.find(discPath);
+            if (it == paths.end() || it->second >= afsCount)
+                continue;
+            const uint32_t off = le32(toc, 8u + 8u * it->second);
+            const uint32_t sz = le32(toc, 12u + 8u * it->second);
+            if (sz < 0x40u || sz > 4u * 1024u * 1024u)
+                continue;
+            std::vector<uint8_t> tm2(sz);
+            if (rt->iso->read_file_bytes(*afsOpt, off, tm2.data(), sz) != sz)
+                continue;
+            int w = 0, h = 0;
+            std::vector<uint8_t> rgba;
+            if (!presets::decodePhoto(tm2, w, h, rgba))
+                continue;
+            const std::string key = "preset_photo_" + std::to_string(pt.photo);
+            screen_draw::wantRgba(key, w, h, std::move(rgba));
+            g_presetPhoto[static_cast<size_t>(slot)] = key;
+            ++loaded;
+        }
+        LOGR("options: decoded %d/%d preset Olivia photos from disc", loaded, kCustomSlot + 1);
+    }
 
     Screen &screenOf(int kind, uint32_t self)
     {
@@ -818,10 +1029,12 @@ namespace
     }
 
     bool isCategory(Action a) { return a <= Action::Credits; }
-    settings::Tab tabOf(Action a) { return static_cast<settings::Tab>(a); } // the categories are in the tabs' order
+    settings::Tab tabOf(Action a) { return static_cast<settings::Tab>(static_cast<int>(a) - 1); } // Controls..Sound match Tabs 0..5
     void buildPage(PageData &d, Action a)
     {
-        if (a == Action::Patches)
+        if (a == Action::Presets)
+            d = PageData{};
+        else if (a == Action::Patches)
             buildPatchesPage(d);
         else if (a == Action::Credits)
             buildCreditsPage(d);
@@ -848,6 +1061,13 @@ namespace
         const Action a = kKinds[kind].actions[s.row];
         if (!isCategory(a))
             return;
+        if (a == Action::Presets)
+        {
+            openPresets(s);
+            s.inPage = true;
+            sound(c, kSeOk);
+            return;
+        }
         buildPage(g_page, a);
         const int first = firstOption(g_page);
         if (first < 0)
@@ -867,16 +1087,97 @@ namespace
             return;
         g_titleSwitch = TitleSwitch{s.row, step, std::chrono::steady_clock::now()};
         s.row = next;
-        buildPage(g_page, k.actions[s.row]);
-        s.pageCursor = std::max(firstOption(g_page), 0);
-        s.pageScroll = 0;
+        if (k.actions[s.row] == Action::Presets)
+        {
+            openPresets(s);
+        }
+        else
+        {
+            buildPage(g_page, k.actions[s.row]);
+            s.pageCursor = std::max(firstOption(g_page), 0);
+            s.pageScroll = 0;
+        }
         sound(c, kSeBack); // the swoosh, as left / right on the title screen
+    }
+
+    void presetsInput(ps2::CpuContext &c, int kind, Screen &s, uint64_t pressed, uint64_t repeat)
+    {
+        const int now = presets::current(g_values);
+        if (s.presetAsking)
+        {
+            if ((pressed & (kOk | kCancel)) == kCancel || ((pressed & kOk) && !s.presetYes))
+            {
+                s.presetAsking = false;
+                sound(c, kSeBack);
+            }
+            else if (pressed & kOk)
+            {
+                s.presetAsking = false;
+                sound(c, kSeOk);
+                applyPreset(c, presetOfSlot(s.presetShown));
+            }
+            else if ((repeat & kLeft) && !s.presetYes)
+            {
+                s.presetYes = true;
+                sound(c, kSeMove);
+            }
+            else if ((repeat & kRight) && s.presetYes)
+            {
+                s.presetYes = false;
+                sound(c, kSeMove);
+            }
+            return;
+        }
+        if ((pressed & kCancel) && !(pressed & kOk))
+        {
+            s.inPage = false;
+            sound(c, kSeBack);
+            return;
+        }
+        const uint16_t pad = rd<uint16_t>(kPadPressed);
+        if (pad & (kPadL1 | kPadR1))
+        {
+            switchCategory(c, kind, s, (pad & kPadR1) ? 1 : -1);
+            return;
+        }
+        const int slots = (now == presets::kCustom) ? (kCustomSlot + 1) : presets::kCount;
+        if (s.presetShown >= slots)
+            s.presetShown = 0;
+        const int dir = (repeat & kLeft) ? -1 : (repeat & kRight) ? 1 : 0;
+        if (dir != 0)
+        {
+            s.presetFrom = s.presetShown;
+            s.presetShown = ((s.presetShown + dir) % slots + slots) % slots;
+            s.presetDir = dir;
+            s.presetTurnStart = std::chrono::steady_clock::now();
+            sound(c, kSeMove);
+        }
+        else if (pressed & kOk)
+        {
+            if (s.presetShown == slotOfPreset(now))
+                return;
+            sound(c, kSeOk);
+            if (now == presets::kCustom)
+            {
+                s.presetAsking = true;
+                s.presetYes = false;
+            }
+            else
+            {
+                applyPreset(c, presetOfSlot(s.presetShown));
+            }
+        }
     }
 
     void pageInput(ps2::CpuContext &c, int kind, Screen &s, uint64_t pressed, uint64_t repeat)
     {
         const int row = s.row, cursor = s.pageCursor;
         const Kind &k = kKinds[kind];
+        if (k.actions[s.row] == Action::Presets)
+        {
+            presetsInput(c, kind, s, pressed, repeat);
+            return;
+        }
         buildPage(g_page, k.actions[s.row]);
         if (firstOption(g_page) < 0)
             s.inPage = false;
@@ -1045,11 +1346,21 @@ namespace
             view.question = k.actions[s.confirmRow] == Action::ResetGame ? kResetQuestion : kRestoreQuestion;
         if (isCategory(k.actions[s.row]))
         {
-            buildPage(g_page, k.actions[s.row]);
-            view.page = &g_page.page;
-            view.inPage = s.inPage;
-            view.pageCursor = s.inPage ? s.pageCursor : -1;
-            view.pageScroll = s.inPage ? s.pageScroll : 0;
+            if (k.actions[s.row] == Action::Presets)
+            {
+                buildPresetsView(s);
+                view.page = &g_presetsPage;
+                view.presets = &g_presetsView;
+                view.inPage = s.inPage;
+            }
+            else
+            {
+                buildPage(g_page, k.actions[s.row]);
+                view.page = &g_page.page;
+                view.inPage = s.inPage;
+                view.pageCursor = s.inPage ? s.pageCursor : -1;
+                view.pageScroll = s.inPage ? s.pageScroll : 0;
+            }
         }
         // Button prompt hints match the active Menu Controls style (0 Classic, 1 Western, 2 Japanese).
         if (gh_menu_buttons == 1u)
@@ -1254,9 +1565,9 @@ namespace options_screen
                 const char *name;
                 float left, right;
             };
-            constexpr Letters kLetters[] = {{"options", 278.1f, 2188.9f},  {"controls", 58.0f, 2409.0f}, {"display", 320.1f, 2140.9f},
-                                            {"graphics", 116.0f, 2349.0f}, {"interface", 30.0f, 2435.0f}, {"gameplay", 56.0f, 2407.0f},
-                                            {"sound", 478.2f, 1990.8f},    {"credits", 295.0f, 2171.0f}};
+            constexpr Letters kLetters[] = {{"options", 278.1f, 2188.9f},  {"presets", 258.0f, 2207.0f},  {"controls", 58.0f, 2409.0f},
+                                            {"display", 320.1f, 2140.9f},  {"graphics", 116.0f, 2349.0f}, {"interface", 30.0f, 2435.0f},
+                                            {"gameplay", 56.0f, 2407.0f},  {"sound", 478.2f, 1990.8f},    {"credits", 295.0f, 2171.0f}};
             for (const Letters &l : kLetters)
                 options_overlay::setTitleLetters(l.name, l.left, l.right);
             g_confirmArt[0] = res("prompts/PS3_Cross.png");
@@ -1270,7 +1581,7 @@ namespace options_screen
             screen_draw::setBackdrop(res("options/wall.jpg"));
             // Each picture at about the share of the screen's height it is drawn at (no mipmaps: no shimmer smaller).
             constexpr float kTitle = 535.0f / 8.72f / 448.0f;
-            for (const char *name : {"options", "controls", "display", "graphics", "interface", "gameplay", "sound", "credits"})
+            for (const char *name : {"options", "presets", "controls", "display", "graphics", "interface", "gameplay", "sound", "credits"})
             {
                 screen_draw::wantPicture(res("options/title_") + name + ".png", kTitle);
                 if (std::strcmp(name, "options") != 0)
@@ -1280,6 +1591,7 @@ namespace options_screen
                 screen_draw::wantPicture(*art, 36.0f / 448.0f);
             for (const char *bar : {"options/scroll_track.png", "options/scroll_thumb.png", "options/slider_fill.png"})
                 screen_draw::wantPicture(res(bar), 1.0f);
+            preparePresetPhotos();
         }
         screen_draw::buildAtlas();
     }

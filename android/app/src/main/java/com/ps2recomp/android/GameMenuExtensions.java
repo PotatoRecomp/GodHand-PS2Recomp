@@ -6,10 +6,14 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 
 public final class GameMenuExtensions {
+
+    private static native String[] nativeGetStyleState();
+    private static native void nativeSelectStyle(int position);
+    private static native void nativeSetStyleFlags(boolean enabled, boolean signal);
 
     private static final String URL_DONATE = "https://sociabuzz.com/chizuui/tribe";
     private static final String URL_DISCORD = "https://discord.gg/QUMGWeJDbr";
@@ -20,7 +24,7 @@ public final class GameMenuExtensions {
     private GameMenuExtensions() {}
 
     public static List<SettingsMenu.ExtraTab> createTabs(SettingsMenu menu) {
-        return Collections.singletonList(new CreditsTab());
+        return Arrays.asList(new StylesTab(), new CreditsTab());
     }
 
     public static void onAppStart(GameActivity activity) {
@@ -35,6 +39,158 @@ public final class GameMenuExtensions {
         String tag = AppUpdater.getCurrentTag(menu.getActivity());
         menu.addActionRow("Check for Updates (" + tag + ")", "CHECK",
                 v -> AppUpdater.checkNow(menu.getActivity()));
+    }
+
+    private static final class StylesTab implements SettingsMenu.ExtraTab {
+        private static final String[] STYLE_TITLES = {
+                "Style None (Off)",
+                "Style S (D-Pad Up)",
+                "Style E (D-Pad Right)",
+                "Style X (D-Pad Down)",
+                "Style Y (D-Pad Left)"
+        };
+        private static final String[] SET_NAMES = {
+                "Square Chain", "Triangle", "Cross", "Down + Square", "Down + Triangle", "Down + Cross"
+        };
+
+        private boolean valid = false;
+        private boolean enabled = false;
+        private boolean signal = true;
+        private int active = -1;
+        private int usedMask = 0;
+        private String status = "";
+        private final String[] equipped = new String[6];
+        private final String[] styleChains = new String[4];
+
+        @Override
+        public String getTitle() {
+            return "Styles";
+        }
+
+        @Override
+        public MenuIcons.Icon getIcon() {
+            return MenuIcons.Icon.LAYERS;
+        }
+
+        @Override
+        public void sync() {
+            try {
+                String[] raw = nativeGetStyleState();
+                if (raw == null || raw.length < 16) return;
+                valid = "1".equals(raw[0]);
+                enabled = "1".equals(raw[1]);
+                signal = "1".equals(raw[2]);
+                try { active = Integer.parseInt(raw[3]); } catch (Throwable ignored) { active = -1; }
+                try { usedMask = Integer.parseInt(raw[4]); } catch (Throwable ignored) { usedMask = 0; }
+                status = raw[5] != null ? raw[5] : "";
+                for (int i = 0; i < 6; i++) equipped[i] = raw[6 + i] != null ? raw[6 + i] : "";
+                for (int i = 0; i < 4; i++) styleChains[i] = raw[12 + i] != null ? raw[12 + i] : "";
+            } catch (Throwable ignored) {}
+        }
+
+        @Override
+        public void buildContent(SettingsMenu menu) {
+            menu.addSectionHeader("Moveset Switcher (S / E / X / Y)");
+            menu.addToggleRow("Moveset Presets (S/E/X/Y)", enabled, v -> {
+                enabled = v;
+                nativeSetStyleFlags(enabled, signal);
+                menu.rebuildContent();
+            });
+            menu.addToggleRow("Signal Style Switch", signal, v -> {
+                signal = v;
+                nativeSetStyleFlags(enabled, signal);
+                menu.rebuildContent();
+            });
+
+            LinearLayout infoCard = menu.makeCardRow();
+            TextView hint = menu.makeText(
+                    "Techniques: tap L2 / R2 to cycle None, S, E, X, Y.\nIn play: tap D-Pad (Up=S, Right=E, Down=X, Left=Y) to switch live.",
+                    12f, SettingsMenu.TEXT_MUTED, false);
+            hint.setLineSpacing(menu.dp(2), 1.0f);
+            infoCard.addView(hint, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            menu.addSectionHeader("Style Slots");
+            if (!valid) {
+                LinearLayout emptyCard = menu.makeCardRow();
+                TextView tv = menu.makeText("Start or load a game to view & switch style slots.",
+                        13f, SettingsMenu.TEXT_MUTED, false);
+                emptyCard.addView(tv, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                return;
+            }
+
+            for (int at = 0; at <= 4; at++) {
+                final int pos = at;
+                final int slot = at - 1;
+                final boolean isOn = (slot < 0) ? (active < 0) : (active == slot);
+                final boolean isUsed = (slot < 0) || ((usedMask & (1 << slot)) != 0);
+
+                LinearLayout card = menu.makeCardRow();
+                LinearLayout col = new LinearLayout(menu.getActivity());
+                col.setOrientation(LinearLayout.VERTICAL);
+
+                TextView title = menu.makeText(STYLE_TITLES[at], 14, SettingsMenu.TEXT_PRIMARY, true);
+                title.setSingleLine(true);
+                title.setEllipsize(TextUtils.TruncateAt.END);
+                col.addView(title);
+
+                String subText;
+                if (slot < 0) {
+                    subText = isOn ? "Default game moveset active" : "Switch back to default game moveset";
+                } else if (isOn) {
+                    subText = (styleChains[slot] != null && !styleChains[slot].isEmpty()) ? styleChains[slot] : "Active";
+                } else if (isUsed) {
+                    subText = (styleChains[slot] != null && !styleChains[slot].isEmpty()) ? styleChains[slot] : "Saved slot";
+                } else {
+                    subText = "Empty - tap SELECT to copy current moves";
+                }
+                TextView sub = menu.makeText(subText, 11.5f, isOn ? 0xFF639BFF : SettingsMenu.TEXT_MUTED, false);
+                sub.setMaxLines(2);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                slp.topMargin = menu.dp(2);
+                col.addView(sub, slp);
+
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                clp.rightMargin = menu.dp(10);
+                card.addView(col, clp);
+
+                TextView btn = menu.makeActionButton(isOn ? "ACTIVE" : "SELECT", isOn, v -> {
+                    if (pos > 0 && !enabled) {
+                        enabled = true;
+                        nativeSetStyleFlags(true, signal);
+                    }
+                    nativeSelectStyle(pos);
+                    active = slot;
+                    if (slot >= 0) usedMask |= (1 << slot);
+                    UiDialog.showToast(menu.getActivity(),
+                            STYLE_TITLES[pos] + " queued (applies on resume)",
+                            false);
+                    menu.rebuildContent();
+                });
+                card.addView(btn, new LinearLayout.LayoutParams(menu.dp(84), menu.dp(32)));
+            }
+
+            menu.addSectionHeader("Equipped Moves");
+            LinearLayout eqCard = menu.makeCardRow();
+            LinearLayout eqCol = new LinearLayout(menu.getActivity());
+            eqCol.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < 6; i++) {
+                String line = SET_NAMES[i] + ": " + (equipped[i] != null && !equipped[i].isEmpty() ? equipped[i] : "(empty)");
+                TextView row = menu.makeText(line, 12f, SettingsMenu.TEXT_PRIMARY, false);
+                if (i > 0) row.setPadding(0, menu.dp(3), 0, 0);
+                eqCol.addView(row);
+            }
+            if (status != null && !status.isEmpty()) {
+                TextView st = menu.makeText(status, 11.5f, 0xFF6FE08A, true);
+                st.setPadding(0, menu.dp(6), 0, 0);
+                eqCol.addView(st);
+            }
+            eqCard.addView(eqCol, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
     }
 
     private static final class CreditsTab implements SettingsMenu.ExtraTab {

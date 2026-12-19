@@ -3,6 +3,7 @@
 #include "cpu/ee_context.h"
 
 #include <cstdint>
+#include <string>
 
 namespace input {
 struct Pad;
@@ -12,9 +13,22 @@ struct Pad;
 extern bool gh_style_switching;
 extern bool gh_style_signal;
 
+struct GhStyleSnapshot {
+    bool valid = false;
+    bool enabled = false;
+    bool signal = true;
+    int active = -1;            // -1 = None, 0..3 = S..Y
+    uint8_t used = 0u;          // bit 0..3 = S..Y filled
+    std::string equipped[6];    // Square chain, Triangle, Cross, Down+Square, Down+Triangle, Down+Cross
+    std::string styleChain[4];  // Square chain summary for S..Y when filled
+    std::string status;
+};
+
 void gh_style_presets_init();
 void gh_style_presets_frame(ps2::CpuContext& ctx);
 void gh_style_presets_pad(input::Pad& p);
+GhStyleSnapshot gh_style_presets_snapshot();
+void gh_style_presets_select(int position);  // 0 = None, 1..4 = S..Y
 
 // Chained from sub_00158328 (in roulette.cpp) after __imp__sub_00158328.
 void gh_style_pose_apply(ps2::CpuContext& ctx);

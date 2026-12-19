@@ -19,6 +19,16 @@
 
 #ifdef PS2RECOMP_ANDROID
 #include "android/android_host.h"
+#include <jni.h>
+#else
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include "app/menu.h"
 #endif
 
 #include <algorithm>
@@ -30,6 +40,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -153,8 +164,64 @@ enum Moment : int {
 constexpr char kLetters[kStyles + 1] = "SEXY";
 constexpr int32_t kStartMoves[kSets] = {-1, 0x1D, 0x25, 0x54, 0x55, 0x34};
 
+const char* const kMoveNames[] = {
+    "Left Jab 1", "Left Jab 2", "Left Jab 3", "Mach Speed Jab 1",
+    "Straight 1", "Straight 2", "Straight 3", "Long Straight 1",
+    "Long Straight 2", "Long Straight 3", "Left Hook 1", "Left Hook 2",
+    "Left Hook 3", "Uppercut 1", "Uppercut 2", "Uppercut 3",
+    "Chop", "Elbow Spin 1", "Elbow Spin 2", "Elbow Spin 3",
+    "Pay Up", "Really Pay Up", "Pay Up NOW!", "Pimp Hand",
+    "Pimp Smack", "Godly Smack", "Low Kick", "Low Kick 2",
+    "Godly Low Kick", "Right Roundhouse 1", "Right Roundhouse 2", "Right Roundhouse 3",
+    "Left Roundhouse", "Spinning Backfist", "Backfist Strike 1", "Double Spin Kick",
+    "Mule Kick", "High Side Kick 1", "Rolling Sobat", "Hayamaker 1",
+    "High Kick", "Knee Strike", "High Snap Kick", "Triple Side Kick",
+    "Flying Triple", "Step Back Kick", "Fist of Justice", "Reverse Sweep",
+    "Back Roundhouse", "Spinning Sobat", "Somersault", "One-Two Punch",
+    "Barrel Roll Kick", "Expert Sobat", "Dashing Sobat", "Hand Plant Kick",
+    "High Cross Kick", "Flying Knee", "Elbow Vortex", "Forearm Smash 1",
+    "Palm Smash", "Reverse Hell Kick", "Double Snap Kick", "Sugar Gene Combo",
+    "Floating Butterfly", "Stinging Bee", "Punch Rush", "Chin Music",
+    "Invincible Fist", "Right High Knee", "Drunken Twist", "Drunken Fist 1",
+    "Drunken Sweep", "Toe Touch Kick", "Drunken Fall", "Heel Drop",
+    "Side Swipe", "Chin Rocker", "Rocket Uppercut", "Overhead Blow",
+    "Stomping Fist", "Right Twister", "Left Twister", "Half Moon Kick",
+    "Guard Breaker 1", "Charged Punch 1", "Short Uppercut 1", "Short Uppercut 2",
+    "Short Uppercut 3", "Right Hook 1", "Right Hook 2", "Right Hook 3",
+    "Granny Smacker", "Yes Man Kablaam", "Jab of God", "Godly Straight",
+    "God Hook", "God Uppercut", "Godly Chop", "Fist of God",
+    "High Side Kick 2", "High Side Kick 3", "Mach Speed Jab 2", "Forearm Smash 2",
+    "Hayamaker 2", "Hayamaker of God", "Guard Break 2", "God Breaker",
+    "Backfist Strike 2", "Drunken Fist 2", "Charged Punch 2", "Charged Punch 3",
+    "Charged Punch 4", "God Charged Punch",
+};
+static_assert(static_cast<int>(sizeof(kMoveNames) / sizeof(kMoveNames[0])) == kMoveCount, "Move table size");
+
+std::string moveName(int32_t id) {
+    if (id >= 0 && id < kMoveCount) return kMoveNames[id];
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "#%d", id);
+    return buf;
+}
+
+std::string describeCombo(const Combo& combo) {
+    const int n = std::clamp(combo.max, 0, kSlots);
+    if (n == 0) return "(empty)";
+    std::string out;
+    for (int i = 0; i < n; ++i) {
+        if (i > 0) out += ", ";
+        out += moveName(combo.id[i]);
+    }
+    return out;
+}
+
+std::mutex g_snapMutex;
+GhStyleSnapshot g_snap;
+uint32_t g_frameTicks = 0u;
+
 std::atomic<int> g_moment{Elsewhere};
 std::atomic<int> g_request{0};
+std::atomic<bool> g_numbered{false};
 std::atomic<bool> g_cycleSound{false};
 std::atomic<int> g_lastStyle{-1};
 std::atomic<int> g_signal{0};
@@ -164,6 +231,7 @@ std::atomic<bool> g_poseRequest{false};
 
 uint16_t g_dpadWas = 0u;
 uint16_t g_triggersWas = 0u;
+uint8_t g_digitWas = 0u;
 
 constexpr int64_t kFlashMs = 667;
 constexpr int64_t kBlinkMs = 133;
@@ -598,23 +666,25 @@ void releaseHudEntries(uint8_t* ram) {
 }
 
 std::vector<uint16_t> buildHudText(const Store& store, bool colours) {
+    const bool line = g_numbered.load(std::memory_order_relaxed);
     const int64_t now = steadyMs();
     const bool blinkOn = (now / kBlinkMs) % 2 == 0;
     const bool flash = now - g_lastActionMs.load(std::memory_order_relaxed) < kFlashMs;
     std::vector<uint16_t> out;
-    if (!colours) {
+    if (!colours && !line) {
         for (int slot = 0; slot < kStyles; ++slot) out.insert(out.end(), kOutlineCopies, glyph(kLetters[slot]));
         out.push_back(kEnd);
         return out;
     }
     for (int slot = 0; slot < kStyles; ++slot) {
+        if (line && slot > 0) out.push_back(kSpace);
         const bool used = (store.used & (1u << slot)) != 0u;
         uint32_t colour = kBeige;
         if (used && store.active == slot)
             colour = (flash && !blinkOn && g_lastStyle.load(std::memory_order_relaxed) == slot) ? kBeige : kGold;
         else if (!used)
             colour = kDim;
-        colourOn(out, colour);
+        if (colours) colourOn(out, colour);
         out.push_back(glyph(kLetters[slot]));
     }
     out.push_back(kEnd);
@@ -642,6 +712,12 @@ std::vector<uint16_t> buildRowText(const Store& store, bool colours) {
 }
 
 std::vector<uint16_t> buildHintText() {
+    if (g_numbered.load(std::memory_order_relaxed)) {
+        std::vector<uint16_t> out;
+        appendText(out, "0-4 Style");
+        out.push_back(kEnd);
+        return out;
+    }
     std::vector<uint16_t> out{kL2Icon, kSpace, kR2Icon};
     appendText(out, "Cycle Style");
     out.push_back(kEnd);
@@ -876,6 +952,42 @@ void gh_style_presets_pad(input::Pad& p) {
     const uint16_t pulled = static_cast<uint16_t>(triggers & ~g_triggersWas);
     g_triggersWas = triggers;
 
+    int digit = -1;
+#if !defined(PS2RECOMP_ANDROID)
+    if (!app::menu::Open()) {
+        HWND fg = GetForegroundWindow();
+        HWND own = static_cast<HWND>(app::Window());
+        if (fg && own && (fg == own || IsChild(own, fg))) {
+            uint8_t curDigits = 0u;
+            for (int d = 0; d <= kStyles; ++d) {
+                const bool down = ((GetAsyncKeyState('0' + d) & 0x8000) != 0) ||
+                                  ((GetAsyncKeyState(VK_NUMPAD0 + d) & 0x8000) != 0);
+                if (down) curDigits |= static_cast<uint8_t>(1u << d);
+            }
+            const uint8_t newly = static_cast<uint8_t>(curDigits & ~g_digitWas);
+            g_digitWas = curDigits;
+            for (int d = 0; d <= kStyles; ++d) {
+                if (newly & (1u << d)) {
+                    digit = d;
+                    g_numbered.store(true, std::memory_order_relaxed);
+                    break;
+                }
+            }
+            if (digit < 0 && input::AnyGamepadConnected() && active != 0u) {
+                const input::Pad raw = input::PollRaw(0);
+                if (raw.connected && (raw.buttons != 0xFFFFu ||
+                    std::abs(int(raw.lx) - 0x80) > 28 || std::abs(int(raw.ly) - 0x80) > 28)) {
+                    g_numbered.store(false, std::memory_order_relaxed);
+                }
+            }
+        } else {
+            g_digitWas = 0u;
+        }
+    } else {
+        g_digitWas = 0u;
+    }
+#endif
+
     if (!gh_style_switching) return;
     const int moment = g_moment.load(std::memory_order_relaxed);
     if (moment == Techniques) {
@@ -883,8 +995,14 @@ void gh_style_presets_pad(input::Pad& p) {
             g_request.store(21, std::memory_order_relaxed);
         else if (pulled & input::ds2::kL2)
             g_request.store(22, std::memory_order_relaxed);
+        else if (digit >= 0)
+            g_request.store(digit + 1, std::memory_order_relaxed);
         p.buttons = static_cast<uint16_t>(p.buttons | input::ds2::kL2 | input::ds2::kR2);
     } else if (moment == Play) {
+        if (digit >= 1 && digit <= kStyles) {
+            g_request.store(10 + digit, std::memory_order_relaxed);
+            return;
+        }
         for (int i = 0; i < kStyles; ++i) {
             if (pressed & kDpad[i]) {
                 g_request.store(11 + i, std::memory_order_relaxed);
@@ -894,7 +1012,54 @@ void gh_style_presets_pad(input::Pad& p) {
     }
 }
 
+namespace {
+void refreshSnapshot(const uint8_t* ram, uint32_t data, bool now, const char* statusMsg = nullptr) {
+    if (!now && !statusMsg && (g_frameTicks % 15u) != 0u) return;
+    GhStyleSnapshot next;
+    next.valid = (data != 0u);
+    next.enabled = gh_style_switching;
+    next.signal = gh_style_signal;
+    if (data != 0u) {
+        Combo combos[kSets]{};
+        readCombos(ram, data, combos);
+        for (int s = 0; s < kSets; ++s) next.equipped[s] = describeCombo(combos[s]);
+        Store st{};
+        if (readStore(ram, data, st)) {
+            next.used = static_cast<uint8_t>(st.used & 0x0Fu);
+            next.active = (st.active < kStyles && (next.used & (1u << st.active))) ? static_cast<int>(st.active) : -1;
+            for (int i = 0; i < kStyles; ++i) {
+                if (next.used & (1u << i)) next.styleChain[i] = describeCombo(st.styles[i][0]);
+            }
+        }
+    }
+    std::lock_guard lk(g_snapMutex);
+    if (statusMsg && statusMsg[0])
+        next.status = statusMsg;
+    else
+        next.status = g_snap.status;
+    g_snap = std::move(next);
+}
+}  // namespace
+
+GhStyleSnapshot gh_style_presets_snapshot() {
+    std::lock_guard lk(g_snapMutex);
+    GhStyleSnapshot out = g_snap;
+    out.enabled = gh_style_switching;
+    out.signal = gh_style_signal;
+    return out;
+}
+
+void gh_style_presets_select(int position) {
+    if (position < 0 || position > kStyles) return;
+    if (position > 0 && !gh_style_switching) {
+        gh_style_switching = true;
+        app::Save();
+    }
+    g_request.store(position + 1, std::memory_order_relaxed);
+}
+
 void gh_style_presets_frame(ps2::CpuContext& ctx) {
+    ++g_frameTicks;
     uint8_t* ram = ctx.rdram;
     const uint32_t data = dataPointer(ram);
     const uint32_t subScr = rd32(ram, kSubScrPointer) & kRamMask;
@@ -929,6 +1094,7 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
 
     if (!enabled) {
         if (data && store.active < kStyles) parkStyle(ram, data, store);
+        refreshSnapshot(ram, data, request != 0);
         return;
     }
     if (data && store.active >= kStyles && (store.flags & kParkedMask)) unparkStyle(ram, data, store);
@@ -949,6 +1115,7 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
     }
     s_wazaWas = wazaOpen;
 
+    char statusBuf[128] = "";
     if (request != 0 && data) {
         const int at = on + 1;
         int to = -1;
@@ -960,6 +1127,7 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
             to = (moment == Techniques) ? ((at + (request == 21 ? 1 : kStyles)) % (kStyles + 1)) : -1;
 
         if (to >= 0 && to != at) {
+            bool copied = false;
             if (on < 0) {
                 readCombos(ram, data, store.none);
                 store.flags = static_cast<uint8_t>(store.flags | kNoneKept);
@@ -967,6 +1135,7 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
             if (to == 0) {
                 if (store.flags & kNoneKept) loadStyle(ram, data, store.none);
                 store.active = kNoStyle;
+                std::snprintf(statusBuf, sizeof(statusBuf), "Style None (styles off).");
             } else {
                 const int slot = to - 1;
                 if (store.used & (1u << slot)) {
@@ -974,9 +1143,12 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
                 } else {
                     readCombos(ram, data, store.styles[slot]);
                     store.used = static_cast<uint8_t>(store.used | (1u << slot));
+                    copied = true;
                     gh_buck_breaker_style_created(ram, at, to);
                 }
                 store.active = static_cast<uint8_t>(slot);
+                std::snprintf(statusBuf, sizeof(statusBuf), "Style %c%s.", kLetters[slot],
+                              copied ? " (new: copied equipped moves)" : "");
             }
             writeStore(ram, data, store);
 
@@ -1003,7 +1175,10 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
                 }
             }
         }
+    } else if (request != 0 && !data) {
+        std::snprintf(statusBuf, sizeof(statusBuf), "No save data in memory yet.");
     }
+    refreshSnapshot(ram, data, request != 0, statusBuf[0] ? statusBuf : nullptr);
 }
 
 void gh_style_pose_apply(ps2::CpuContext& ctx) {
@@ -1062,13 +1237,16 @@ void gh_style_pose_apply(ps2::CpuContext& ctx) {
     }
 }
 
-bool gh_style_letters_on_radar() { return gh_style_switching; }
+bool gh_style_letters_on_radar() {
+    return gh_style_switching && !g_numbered.load(std::memory_order_relaxed);
+}
 
 bool gh_style_on_hud_entry(uint8_t* rdram, uint32_t entry) {
     entry &= kRamMask;
     if (!rdram || !g_hudShown || (entry != g_hudText && entry != g_hudShadow)) return false;
-    wrF(rdram, entry + kEntDrawX, kHudX);
-    wrF(rdram, entry + kEntDrawY, kHudY);
+    const float d = (!gh_style_letters_on_radar() && entry == g_hudShadow) ? 1.0f : 0.0f;
+    wrF(rdram, entry + kEntDrawX, kHudX + d);
+    wrF(rdram, entry + kEntDrawY, kHudY + d);
     return true;
 }
 
@@ -1154,3 +1332,58 @@ EE_FUNC(sub_0016DC18) {
     }
     __imp__sub_0016DC18(ctx);
 }
+
+#ifdef PS2RECOMP_ANDROID
+extern "C" {
+
+JNIEXPORT jobjectArray JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeGetStyleState(
+    JNIEnv* env, jclass) {
+    const GhStyleSnapshot snap = gh_style_presets_snapshot();
+    jclass strCls = env->FindClass("java/lang/String");
+    jobjectArray arr = env->NewObjectArray(16, strCls, nullptr);
+    const std::string activeStr = std::to_string(snap.active);
+    const std::string usedStr = std::to_string(static_cast<unsigned>(snap.used));
+    const char* fields[16] = {
+        snap.valid ? "1" : "0",
+        snap.enabled ? "1" : "0",
+        snap.signal ? "1" : "0",
+        activeStr.c_str(),
+        usedStr.c_str(),
+        snap.status.c_str(),
+        snap.equipped[0].c_str(),
+        snap.equipped[1].c_str(),
+        snap.equipped[2].c_str(),
+        snap.equipped[3].c_str(),
+        snap.equipped[4].c_str(),
+        snap.equipped[5].c_str(),
+        snap.styleChain[0].c_str(),
+        snap.styleChain[1].c_str(),
+        snap.styleChain[2].c_str(),
+        snap.styleChain[3].c_str(),
+    };
+    for (jsize i = 0; i < 16; ++i) {
+        jstring s = env->NewStringUTF(fields[i] ? fields[i] : "");
+        env->SetObjectArrayElement(arr, i, s);
+        env->DeleteLocalRef(s);
+    }
+    env->DeleteLocalRef(strCls);
+    return arr;
+}
+
+JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeSelectStyle(
+    JNIEnv*, jclass, jint position) {
+    gh_style_presets_select(static_cast<int>(position));
+}
+
+JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeSetStyleFlags(
+    JNIEnv*, jclass, jboolean enabled, jboolean signal) {
+    {
+        std::lock_guard lk(app::UiLock());
+        gh_style_switching = (enabled == JNI_TRUE);
+        gh_style_signal = (signal == JNI_TRUE);
+    }
+    app::Save();
+}
+
+}  // extern "C"
+#endif

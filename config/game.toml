@@ -1211,6 +1211,13 @@ name = "gh_scale_bloom"
 address = 0x0030b870
 name = "gh_flip_flicker_weight"
 
+# Smoke/dust & distortion particle draw filter in TransEsp__Fv (0x002FB310, SLUS_215.03).
+# Replaces `lw $v1, 44($v0)` at 0x002FB474 before `jalr $v1` to redirect skipped smoke/dust/esp18 draws to esp24::draw (0x002F4230).
+[[hook]]
+address = 0x002fb474
+name = "gh_filter_esp_draw"
+replace = true
+
 # God Hand: Rearmed's Tension is Placable + Off the Cuff (src/gameplay/tension.cpp).
 [[hook]]
 address = 0x00123af4
