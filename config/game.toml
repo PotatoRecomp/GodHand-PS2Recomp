@@ -1126,6 +1126,11 @@ name = "gh_fps60_step"
 address = 0x003038bc
 name = "gh_fps60_emitter_sync_acc"
 
+# Scale cTaskWork::sleep duration in 60 FPS mode (prevents r301 pirate ship cannon softlock; src/fps60/fps60.cpp).
+[[hook]]
+address = 0x002d5aac
+name = "gh_fps60_task_sleep"
+
 # The vblank handler's GS_CSR read: FIELD without draining the GS worker (src/common/framerate.cpp).
 [[hook]]
 address = 0x0030b258

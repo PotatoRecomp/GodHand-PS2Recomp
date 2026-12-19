@@ -255,6 +255,7 @@ std::vector<OverlayPatch> gh_fps60_module_patches(const uint8_t* rdram, uint32_t
 // shows as many frames as it draws, 30 to 60. A period over 100 ms (a load, a pause) is not caught up.
 namespace {
 uint8_t g_step = 2; // this frame's step: 1 (60 FPS) or 2 (the game boots at 2)
+uint8_t g_want = 2; // requested divider: 1 (60 FPS gameplay) or 2 (cutscene / 30 FPS)
 bool g_paced = false;
 
 // MoveEffect writes 0x741DC0 at the end of the frame (0.5 at 60, 1.0 at 30) and effectSlowRate halves it under
@@ -296,7 +297,7 @@ void gh_fps60_frame(uint8_t* rdram, uint8_t want) {
     const uint8_t step = paced(rdram, want);
     rateChange(rdram, g_step, step);
     syncEffectRate(rdram, g_step, step);
-    g_step = step, g_paced = true;
+    g_step = step, g_want = want, g_paced = true;
     g_fps60 = step == 1u;
     game::rate::setK(g_fps60 ? 2u : 1u);
     if (g_fps60) seqFrameStart(rdram);
@@ -313,6 +314,7 @@ bool gh_fps60_wanted() {
 void gh_fps60_off(uint8_t* rdram) {
     if (!g_paced) return;
     gh_fps60_frame(rdram, 2);
+    g_want = 2;
     g_paced = false;
 }
 
@@ -372,7 +374,7 @@ void gh_fps30_frame(uint8_t* rdram, bool is_event, bool reset) {
     }
     rateChange(rdram, g_step, 2u);
     syncEffectRate(rdram, g_step, 2u);
-    g_step = 2, g_paced = true, g_fps60 = false;
+    g_step = 2, g_want = 2, g_paced = true, g_fps60 = false;
     game::rate::setK(1u);
     if (!g_seqTick.empty()) flushSeqTick(rdram);
     ram8(rdram, kFrameDivider) = wait_div; // the wait; gh_fps60_step sets the step back to 2
@@ -396,4 +398,31 @@ EE_MID_HOOK(gh_fps60_emitter_sync_acc) {
     if (!std::isfinite(t) || t < 0.0f) return;
     const float frac = t - std::floor(t);
     std::memcpy(ctx.rdram + em + 0x22Cu, &frac, sizeof(frac));
+}
+
+// Scripted waits (cTaskWork::sleep at 0x002D5AA0, `sh a1, 0xE(a0)` at 0x002D5AAC, SLUS_215.03):
+// Room scripts and soft events wait via sleep(N) (e.g. r301's lever sleeps 25 + 55 frames before
+// the cannon minigame stops the world; without doubling N at 60 FPS the cannon game locks input
+// before waitCam finishes). sleep(1) stays 1 frame for wait-until polls except scroll-layer fades
+// whose caller is `jal setAlphaScrollLayer (0x2DB318)` 0x18 before $ra followed by `c.cond.s`.
+EE_MID_HOOK(gh_fps60_task_sleep) {
+    if (!kamite::g_fps60 && !(g_paced && g_want == 1u)) return;
+    const uint32_t frames = GPR_U32(&ctx, 5) & 0xFFFFu;
+    if (frames >= 2u) {
+        const uint32_t scale = std::max(2u, kamite::game::rate::k());
+        SET_GPR_U32(&ctx, 5, std::min(frames * scale, 0xFFFFu));
+        return;
+    }
+    if (frames == 1u && kamite::g_fps60 && kamite::motion60(ctx.rdram)) {
+        const uint32_t ra = GPR_U32(&ctx, 31);
+        if (ra >= 0x100018u && ra <= PS2_RDRAM_SIZE - 4u && (ra & 3u) == 0u) {
+            uint32_t before = 0, after = 0;
+            std::memcpy(&before, ctx.rdram + ra - 0x18u, 4);
+            std::memcpy(&after, ctx.rdram + ra, 4);
+            if (before == (0x0C000000u | (0x2DB318u >> 2)) && (after >> 21) == 0x230u && (after & 0x30u) == 0x30u) {
+                const uint32_t scale = std::max(2u, kamite::game::rate::k());
+                SET_GPR_U32(&ctx, 5, scale - kamite::game::rate::subStep(ctx.rdram));
+            }
+        }
+    }
 }

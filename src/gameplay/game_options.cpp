@@ -545,6 +545,21 @@ EE_MID_HOOK(gh_lift_chairs_hold) {
 }
 
 // ---- Character Detail / LOD hook (0x0014AAB8 Tag_set_scr & 0x0014AC90 Tag_set_rate) -----------------------------
+// Signature: Tag_set_scr/Tag_set_rate(cModel* $a0, int otIdx $a1, bool farFlag $a2).
+// Clear $a2 (gpr[6]) when Character Detail is on and the model has at least one near (non-0x01000000) mesh;
+// never touch $a1 (gpr[5]) and preserve far-only models whose meshes all have the far bit set.
 EE_MID_HOOK(gh_no_lod) {
-    if (gh_character_detail) ctx.gpr[5].u64[0] = 0ull;
+    if (!gh_character_detail || ctx.gpr[6].u32[0] == 0u) return;
+    const uint32_t model = ctx.gpr[4].u32[0];
+    if (!inGuest(model)) return;
+    constexpr uint32_t kMeshFar = 0x01000000u; // cMeshInfo.flags (+0x34)
+    uint32_t node = rd32(ctx.rdram, model + 0x25Cu); // cModel.meshHead
+    for (uint32_t n = 0; inGuest(node) && n < 256u; ++n) {
+        const uint32_t info = rd32(ctx.rdram, node + 0x414u); // cModelNode.info
+        if (inGuest(info) && (rd32(ctx.rdram, info + 0x34u) & kMeshFar) == 0u) {
+            ctx.gpr[6].u64[0] = 0ull;
+            return;
+        }
+        node = rd32(ctx.rdram, node + 0x404u); // cModelNode.next
+    }
 }

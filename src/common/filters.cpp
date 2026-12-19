@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "cpu/ee_abi.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 
@@ -51,6 +52,18 @@ EE_MID_HOOK(gh_flip_flicker_weight) {
     uint32_t k;
     std::memcpy(&k, ctx.rdram + kWeight, 4);
     if (!game_k) { game_k = k; LOGR("filters: flip flicker weight 0x%x", k); }
-    k = app::Get().resolution_scale > 1.0f ? 0x80u : game_k;
+    bool upscaled = app::Get().resolution_scale > 1.0f;
+#if defined(__ANDROID__)
+    if (!upscaled && app::Get().gs_hardware) {
+        const auto win = app::WindowSize();
+        const uint32_t short_side = std::min(win.width, win.height);
+        if (short_side > 0u) {
+            const float eff_scale = (static_cast<float>(short_side) *
+                                     (static_cast<float>(app::Get().render_percent) / 100.0f)) / 448.0f;
+            upscaled = eff_scale > 1.0f;
+        }
+    }
+#endif
+    k = upscaled ? 0x80u : game_k;
     std::memcpy(ctx.rdram + kWeight, &k, 4);
 }
