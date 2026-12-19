@@ -1567,7 +1567,8 @@ namespace options_screen
             };
             constexpr Letters kLetters[] = {{"options", 278.1f, 2188.9f},  {"presets", 258.0f, 2207.0f},  {"controls", 58.0f, 2409.0f},
                                             {"display", 320.1f, 2140.9f},  {"graphics", 116.0f, 2349.0f}, {"interface", 30.0f, 2435.0f},
-                                            {"gameplay", 56.0f, 2407.0f},  {"sound", 478.2f, 1990.8f},    {"credits", 295.0f, 2171.0f}};
+                                            {"gameplay", 56.0f, 2407.0f},  {"sound", 478.2f, 1990.8f},    {"credits", 295.0f, 2171.0f},
+                                            {"patches", 213.0f, 2253.0f}};
             for (const Letters &l : kLetters)
                 options_overlay::setTitleLetters(l.name, l.left, l.right);
             g_confirmArt[0] = res("prompts/PS3_Cross.png");
@@ -1581,7 +1582,7 @@ namespace options_screen
             screen_draw::setBackdrop(res("options/wall.jpg"));
             // Each picture at about the share of the screen's height it is drawn at (no mipmaps: no shimmer smaller).
             constexpr float kTitle = 535.0f / 8.72f / 448.0f;
-            for (const char *name : {"options", "presets", "controls", "display", "graphics", "interface", "gameplay", "sound", "credits"})
+            for (const char *name : {"options", "presets", "controls", "display", "graphics", "interface", "gameplay", "sound", "patches", "credits"})
             {
                 screen_draw::wantPicture(res("options/title_") + name + ".png", kTitle);
                 if (std::strcmp(name, "options") != 0)
