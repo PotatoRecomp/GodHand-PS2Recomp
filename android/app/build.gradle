@@ -63,6 +63,18 @@ try {
     buildRev = ["git", "-C", gameRoot.absolutePath, "describe", "--always", "--dirty"].execute().text.trim() ?: "unknown"
 } catch (Exception ignored) {}
 
+// Embedded release tag for the GitHub Releases auto-updater (AppUpdater.java).
+// Override per build with -PreleaseTag=v8 or tag HEAD in git before building.
+def releaseTag = project.findProperty("releaseTag")?.toString()?.trim()
+if (!releaseTag) {
+    try {
+        releaseTag = ["git", "-C", gameRoot.absolutePath, "describe", "--tags", "--exact-match"].execute().text.trim()
+    } catch (Exception ignored) {}
+}
+if (!releaseTag) {
+    releaseTag = "v7"
+}
+
 // PGO: USE by default with the local profile (out/pgo/godhand.profdata, kept out of git: it is made from the
 // recompiled game's code, like generated/). -PpgoMode=OFF / GENERATE, -PpgoProfile=<file> override it.
 def defaultPgoProfile = new File(gameRoot.canonicalFile, "out/pgo/godhand.profdata")
@@ -100,13 +112,15 @@ android {
         minSdk 29
         targetSdk 34
         versionCode 1
-        versionName "0.1.0"
+        versionName releaseTag
         resValue "string", "app_name", gameTitleRes
         resValue "string", "storage_folder", storageFolderRes
         resValue "string", "report_url", reportServer.url
         resValue "string", "report_key", reportServer.key
         resValue "string", "build_rev", buildRev
         resValue "string", "pgo_mode", pgoMode
+        resValue "string", "release_tag", escapeAndroidString(releaseTag)
+        resValue "string", "update_repo", "PotatoRecomp/GodHand-PS2Recomp"
 
         ndk {
             abiFilters "arm64-v8a"

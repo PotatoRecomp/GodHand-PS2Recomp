@@ -15,11 +15,26 @@ public final class GameMenuExtensions {
     private static final String URL_DISCORD = "https://discord.gg/QUMGWeJDbr";
     private static final String URL_TG_CHAT = "https://t.me/indonesiarecompcomunity";
     private static final String URL_TG_CHANNEL = "https://t.me/potatorecomp";
+    private static final String URL_REARMED = "https://github.com/God-Hand-Rearmed/God-Hand-Rearmed";
 
     private GameMenuExtensions() {}
 
     public static List<SettingsMenu.ExtraTab> createTabs(SettingsMenu menu) {
         return Collections.singletonList(new CreditsTab());
+    }
+
+    public static void onAppStart(GameActivity activity) {
+        AppUpdater.checkOnStartup(activity);
+    }
+
+    public static void onAppResume(GameActivity activity) {
+        AppUpdater.onAppResume(activity);
+    }
+
+    public static void buildSystemExtras(SettingsMenu menu) {
+        String tag = AppUpdater.getCurrentTag(menu.getActivity());
+        menu.addActionRow("Check for Updates (" + tag + ")", "CHECK",
+                v -> AppUpdater.checkNow(menu.getActivity()));
     }
 
     private static final class CreditsTab implements SettingsMenu.ExtraTab {
@@ -45,6 +60,9 @@ public final class GameMenuExtensions {
             addLinkCard(menu, "Discord Potato Recomp", "discord.gg/QUMGWeJDbr", URL_DISCORD, false);
             addLinkCard(menu, "Telegram Chat Potato Recomp", "t.me/indonesiarecompcomunity", URL_TG_CHAT, false);
             addLinkCard(menu, "Telegram Channel Potato Recomp", "t.me/potatorecomp", URL_TG_CHANNEL, false);
+
+            menu.addSectionHeader("Credits");
+            addLinkCard(menu, "God Hand: Rearmed (Original)", "github.com/God-Hand-Rearmed/God-Hand-Rearmed", URL_REARMED, false);
         }
 
         private static void addLinkCard(SettingsMenu menu, String title, String subtitle, String url, boolean primary) {

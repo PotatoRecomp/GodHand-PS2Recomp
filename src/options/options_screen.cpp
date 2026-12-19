@@ -701,6 +701,9 @@ namespace
          "https://t.me/indonesiarecompcomunity"},
         {"COMMUNITY", "TELEGRAM CHANNEL", "Official Potato Recomp news & releases.\nhttps://t.me/potatorecomp",
          "https://t.me/potatorecomp"},
+        {"CREDITS", "GOD HAND: REARMED (ORIGINAL)",
+         "Original PC recomp project whose 60 FPS & gameplay features were adapted here.\nhttps://github.com/God-Hand-Rearmed/God-Hand-Rearmed",
+         "https://github.com/God-Hand-Rearmed/God-Hand-Rearmed"},
     };
 
     void buildCreditsPage(PageData &d)
