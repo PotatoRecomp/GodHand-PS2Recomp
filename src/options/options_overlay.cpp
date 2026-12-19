@@ -1746,17 +1746,23 @@ namespace kamite::options_overlay
 
         // The title: OPTIONS, or the open category's (K, Nov 13: it replaces OPTIONS until the page is left).
         const char *title = open ? page->name : "OPTIONS";
-        const auto stem = [](const char *name)
+        const auto titleKey = [](const char *name)
         {
-            std::string path = g_titleDir + "/title_";
-            // the first word: a slide's outgoing title comes as its row's label (DEBUG SETTINGS), the page's is DEBUG
+            std::string key;
             for (const char *c = name; *c && *c != ' '; ++c)
-                path.push_back(static_cast<char>(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c));
-            return path;
+                key.push_back(static_cast<char>(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c));
+            return key;
         };
-        if (!g_titleDir.empty() && open && view.titleDir != 0 && view.titleFrom && *view.titleFrom && view.titleT < 1.0f)
+        const auto stem = [&](const char *name)
+        {
+            return g_titleDir + "/title_" + titleKey(name);
+        };
+        const bool hasCurArt = !g_titleDir.empty() && g_titleLetters.count(titleKey(title)) != 0;
+        const bool hasFromArt = !g_titleDir.empty() && view.titleFrom && *view.titleFrom &&
+                                g_titleLetters.count(titleKey(view.titleFrom)) != 0;
+        if (hasCurArt && hasFromArt && open && view.titleDir != 0 && view.titleT < 1.0f)
             b.titleSwitch(stem(view.titleFrom), stem(title), view.titleDir, std::max(view.titleT, 0.0f));
-        else if (!g_titleDir.empty())
+        else if (hasCurArt)
         {
             const std::string path = stem(title) + ".png";
             b.title(b.add(path.data(), path.size()));

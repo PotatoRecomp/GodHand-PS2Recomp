@@ -25,6 +25,7 @@ extern bool gh_tension_placable;
 
 #include "app/app.h"
 #include "app/menu.h"
+#include "app/user_patches.h"
 #ifdef PS2RECOMP_ANDROID
 #include "android/android_host.h"
 #include "gpu/texture_dumper.h"
@@ -82,7 +83,7 @@ namespace
 
     enum class Action : uint8_t
     {
-        Controls, Display, Graphics, Interface, Gameplay, Sound, Credits, LoadGame, ResetGame, Restore, Exit,
+        Controls, Display, Graphics, Interface, Gameplay, Sound, Patches, Credits, LoadGame, ResetGame, Restore, Exit,
     };
     using Row = options_overlay::Row;
     // Rearmed's rows and help (PRESETS, DEBUG SETTINGS and CREDITS left out: this port has none of them yet).
@@ -110,6 +111,7 @@ namespace
     constexpr Row kInterfaceText{"INTERFACE", "HUD options & button prompts."};
     constexpr Row kGameplayText{"GAMEPLAY", "Framerate & optional gameplay enhancements."};
     constexpr Row kSoundText{"SOUND", "Sound mode & volume levels."};
+    constexpr Row kPatchesText{"PATCHES", "Enable or disable custom user\npatches grouped by category."};
     constexpr Row kCreditsText{"CREDITS", "Support the project & join the\nPotato Recomp community."};
     constexpr Row kLoadText{"LOAD GAME", "Select a save file and\nrestart the game."};
     constexpr Row kResetText{"RESET GAME", "Return to title screen"};
@@ -120,14 +122,15 @@ namespace
     constexpr const char *kRestoreQuestion = "Set every option back to its default?";
 
     constexpr Row kPauseText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
-                                  kSoundText,    kCreditsText, kLoadText,     kResetText,     kRestoreText,  kExitText};
+                                  kSoundText,    kPatchesText, kCreditsText,  kLoadText,      kResetText,
+                                  kRestoreText,  kExitText};
     constexpr Action kPauseActions[] = {Action::Controls, Action::Display,  Action::Graphics,  Action::Interface, Action::Gameplay,
-                                        Action::Sound,    Action::Credits,  Action::LoadGame,  Action::ResetGame, Action::Restore,
-                                        Action::Exit};
-    constexpr Row kTitleText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText,
-                                  kGameplayText, kSoundText,   kCreditsText,  kRestoreText,  kExitText};
-    constexpr Action kTitleActions[] = {Action::Controls, Action::Display, Action::Graphics, Action::Interface,
-                                        Action::Gameplay, Action::Sound,   Action::Credits,  Action::Restore,  Action::Exit};
+                                        Action::Sound,    Action::Patches,  Action::Credits,   Action::LoadGame,  Action::ResetGame,
+                                        Action::Restore,  Action::Exit};
+    constexpr Row kTitleText[] = {kControlsText, kDisplayText, kGraphicsText, kInterfaceText, kGameplayText,
+                                  kSoundText,    kPatchesText, kCreditsText,  kRestoreText,   kExitText};
+    constexpr Action kTitleActions[] = {Action::Controls, Action::Display, Action::Graphics, Action::Interface, Action::Gameplay,
+                                        Action::Sound,    Action::Patches, Action::Credits,  Action::Restore,   Action::Exit};
 
     struct Kind
     {
@@ -675,6 +678,8 @@ namespace
     TitleSwitch g_titleSwitch;
     PageData g_page;
     std::vector<const char *> g_creditUrls;
+    std::vector<std::string> g_patchRowIds;
+    std::vector<bool> g_patchRowEnabled;
     float g_aspect = 16.0f / 9.0f;
 
     Screen &screenOf(int kind, uint32_t self)
@@ -740,11 +745,85 @@ namespace
         d.page.rowCount = static_cast<int>(d.rows.size());
     }
 
+    void buildPatchesPage(PageData &d)
+    {
+        d = PageData{};
+        g_patchRowIds.clear();
+        g_patchRowEnabled.clear();
+        d.name = "PATCHES";
+
+        const auto patches = app::user_patches::Snapshot();
+        const auto cats = app::user_patches::Categories();
+        if (patches.empty())
+        {
+            options_overlay::PageRow header;
+            header.name = "CUSTOM PATCHES";
+            header.header = true;
+            d.rows.push_back(header);
+            d.setting.push_back(nullptr);
+            g_patchRowIds.emplace_back();
+            g_patchRowEnabled.push_back(false);
+
+            options_overlay::PageRow row;
+            row.name = "NO PATCHES YET";
+#ifdef PS2RECOMP_ANDROID
+            row.help = "Add or import .pnach patches in\nthe Settings sidebar > Patches tab.";
+#else
+            row.help = "Add or import .pnach patches in\nthe F10 Settings menu > Patches.";
+#endif
+            d.choiceLists.push_back({"EMPTY"});
+            row.choices = d.choiceLists.back().data();
+            row.choiceCount = 1;
+            row.choice = 0;
+            d.rows.push_back(row);
+            d.setting.push_back(nullptr);
+            g_patchRowIds.emplace_back();
+            g_patchRowEnabled.push_back(false);
+        }
+        else
+        {
+            for (const auto &cat : cats)
+            {
+                options_overlay::PageRow header;
+                header.name = d.keep(options_pages::upper(cat.c_str()));
+                header.header = true;
+                d.rows.push_back(header);
+                d.setting.push_back(nullptr);
+                g_patchRowIds.emplace_back();
+                g_patchRowEnabled.push_back(false);
+
+                for (const auto &p : patches)
+                {
+                    if (p.category != cat)
+                        continue;
+                    options_overlay::PageRow row;
+                    row.name = d.keep(options_pages::upper(p.name.c_str()));
+                    std::string help = "Category: " + p.category + "  |  " + std::to_string(p.op_count) + " line(s)\n"
+                                       "Toggle live without restarting.";
+                    row.help = d.keep(std::move(help));
+                    d.choiceLists.push_back({"ON", "OFF"});
+                    row.choices = d.choiceLists.back().data();
+                    row.choiceCount = 2;
+                    row.choice = p.enabled ? 0 : 1;
+                    d.rows.push_back(row);
+                    d.setting.push_back(nullptr);
+                    g_patchRowIds.push_back(p.id);
+                    g_patchRowEnabled.push_back(p.enabled);
+                }
+            }
+        }
+        d.page.name = d.name.c_str();
+        d.page.rows = d.rows.data();
+        d.page.rowCount = static_cast<int>(d.rows.size());
+    }
+
     bool isCategory(Action a) { return a <= Action::Credits; }
     settings::Tab tabOf(Action a) { return static_cast<settings::Tab>(a); } // the categories are in the tabs' order
     void buildPage(PageData &d, Action a)
     {
-        if (a == Action::Credits)
+        if (a == Action::Patches)
+            buildPatchesPage(d);
+        else if (a == Action::Credits)
             buildCreditsPage(d);
         else
             options_pages::buildPage(d, tabOf(a), g_values, g_aspect);
@@ -824,6 +903,42 @@ namespace
             {
                 s.pageCursor = next;
                 sound(c, kSeMove);
+            }
+        }
+        else if (k.actions[s.row] == Action::Patches)
+        {
+            const bool validPatchRow = s.pageCursor >= 0 &&
+                                       static_cast<size_t>(s.pageCursor) < g_patchRowIds.size() &&
+                                       !g_patchRowIds[static_cast<size_t>(s.pageCursor)].empty();
+            if (validPatchRow)
+            {
+                const std::string &pid = g_patchRowIds[static_cast<size_t>(s.pageCursor)];
+                const bool nowOn = g_patchRowEnabled[static_cast<size_t>(s.pageCursor)];
+                if ((pressed & kOk) && !(pressed & kCancel))
+                {
+                    if (app::user_patches::SetEnabled(pid, !nowOn))
+                        sound(c, kSeMove);
+                }
+                else if ((pressed & kLeft) && splitView() && nowOn)
+                {
+                    s.inPage = false;
+                    sound(c, kSeBack);
+                }
+                else if ((repeat & kLeft) && !nowOn)
+                {
+                    if (app::user_patches::SetEnabled(pid, true))
+                        sound(c, kSeMove);
+                }
+                else if ((repeat & kRight) && nowOn)
+                {
+                    if (app::user_patches::SetEnabled(pid, false))
+                        sound(c, kSeMove);
+                }
+            }
+            else if ((pressed & kLeft) && splitView())
+            {
+                s.inPage = false;
+                sound(c, kSeBack);
             }
         }
         else if (k.actions[s.row] == Action::Credits && (pressed & kOk) && !(pressed & kCancel))
