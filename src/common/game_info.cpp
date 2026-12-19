@@ -5,9 +5,11 @@
 #include "../fps60/fps60.h"
 #include "../cheats/cheats.h"
 #include "../gameplay/audio_mixer.h"
+#include "../gameplay/bone_tweaks.h"
 #include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
 #include "../gameplay/modern_controls.h"
+#include "../gameplay/npc_poses.h"
 #include "../gameplay/style_presets.h"
 #include "../options/options_screen.h"
 #include "../options/screen_draw.h"
@@ -81,6 +83,7 @@ const app::GameInfo app::kGame = {
         {"style_switching", &gh_style_switching, nullptr},
         {"style_signal", &gh_style_signal, nullptr},
         {"buck_breaker", &gh_buck_breaker, nullptr},
+        {"npc_poses", &gh_npc_poses, nullptr},
         {"cheat_god_mode", &cheats::kList[0].on, nullptr},
         {"cheat_invincible", &cheats::kList[1].on, nullptr},
         {"cheat_one_hit_kills", &cheats::kList[2].on, nullptr},
@@ -122,6 +125,7 @@ const app::GameInfo app::kGame = {
         {"music_volume", "Music Volume", "AUDIO", &gh_music_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
         {"effects_volume", "Sound Effects Volume", "AUDIO", &gh_effects_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
         {"voices_volume", "Voices Volume", "AUDIO", &gh_voices_volume, 1.0f, 0.0f, 1.0f, 0.05f, true},
+        {"money", "Money", "GAMEPLAY", &gh_money, 1.0f, 0.85f, 1.30f, 0.05f, true},
     },
 #ifdef PS2RECOMP_ANDROID
     // Android's settings menu (routed by section); the same keys as .options, so settings.toml is shared.
@@ -151,6 +155,7 @@ const app::GameInfo app::kGame = {
         {"roulette_no_orbs", "Dry Spinning", "ROULETTE", &gh_roulette_no_orbs, false},
         {"skip_intro", "Intro Skipper", "SKIP POKER", &gh_skip_intro, false},
         {"unlock_hard", "Hard-On (Unlock Hard)", "SKIP POKER", &gh_unlock_hard, false},
+        {"npc_poses", "Better Shop & Casino Poses", "GAMEPLAY", &gh_npc_poses, false},
         {"roulette_ratchet", "Roulette Ratchet", "AUDIO", &gh_roulette_ratchet, false},
         {"cheat_god_mode", "God Mode", "CHEATS", &cheats::kList[0].on, false},
         {"cheat_invincible", "Invincible", "CHEATS", &cheats::kList[1].on, false},

@@ -98,6 +98,8 @@ namespace kamite::settings
                                               {"1", "2x Longer", "2X"},
                                               {"2", "3x Longer", "3X"},
                                               {"3", "Unlimited", "UNLIMITED"}};
+        constexpr int kMoneys[] = {85, 90, 95, 100, 105, 110, 115, 120, 125, 130};
+        constexpr const char *kMisque = "Misqu\xC3\xA9 & Risqu\xC3\xA9";
 
         constexpr Setting base(const char *id, Tab tab, const char *category, const char *name, const char *description,
                                const char *fallback, Kind kind)
@@ -314,6 +316,11 @@ namespace kamite::settings
                "Start at the main menu: skip Clover logo & \"Press Start\" screen.", "SkipIntro", false),
         toggle(Tab::Gameplay, "Skip Poker", "Hard-On",
                "Hard can be picked from the start instead of after a clear.\nYour save is not changed.", "UnlockHard", false),
+        toggle(Tab::Gameplay, kMisque, "Better Shop & Casino Poses",
+               "Give the shop & casino people better poses.\nNot sure what else you were expecting...", "NpcPoses", false),
+        slider(Tab::Gameplay, kMisque, "Money",
+               "Don't grow on trees! So if you got it, flaunt it,\nor grow your assets and let 'em work for you!", "Money", "100",
+               kMoneys),
         toggle(Tab::Gameplay, "Cheats", "God Mode", "Gene's health never runs out.", "CheatGodMode", false),
         toggle(Tab::Gameplay, "Cheats", "Invincible", "Hits, grabs and hazards pass through Gene.", "CheatInvincible", false),
         toggle(Tab::Gameplay, "Cheats", "One-Hit Kills", "Every enemy dies of its first hit.", "CheatOneHitKills", false),

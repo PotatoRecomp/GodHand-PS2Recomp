@@ -1,8 +1,10 @@
 // Buck Breaker's offline punish fits (SLUS_215.03), ported from God Hand: Rearmed's punish_fit.cpp (GPL-3) onto our SDK.
 #include "punish_fit.h"
 
+#include "bone_tweaks.h"
 #include "buck_breaker.h"
 #include "mot_edit.h"
+#include "npc_poses.h"
 
 #include "app/app.h"
 #include "core/log.h"
@@ -753,10 +755,10 @@ FloatSet editedFloats(const std::vector<gh_mot::Rec>& own, int frames, const std
 uint32_t rewriteMotion(uint8_t* rdram, uint32_t motion, const Track& track, const Fit& fit, uint32_t body, int punish,
                        int sizeKey) {
     const bool posed = fit.hasPoses(track.motion, track.gene);
-    constexpr float kMoney = 1.0f;  // Bone tweaks Money default until Batch 4
+    const float money = std::clamp(gh_money, 0.85f, 1.30f);
     const int camVariant = (track.gene && fit.frontCam && fit.cam(track.motion, g_pair.camVariant)) ? g_pair.camVariant : -1;
     const auto key = std::make_tuple(body, punish, track.motion, track.gene, sizeKey,
-                                     posed ? static_cast<int>(std::lround(kMoney * 100.0f)) : 0, camVariant);
+                                     posed ? static_cast<int>(std::lround(money * 100.0f)) : 0, camVariant);
     if (const auto it = g_copies.find(key); it != g_copies.end()) return it->second;
 
     const uint32_t length = gh_mot::motionLength(rdram + motion, kRamSize - motion);
@@ -828,8 +830,8 @@ uint32_t rewriteMotion(uint8_t* rdram, uint32_t motion, const Track& track, cons
     std::vector<std::pair<int, std::vector<gh_mot::Mat>>> extra;
     std::vector<FloatPose> floats;
     if (posed) {
-        floats = buildFloatPoses(fit, track.motion, track.gene, m, kMoney);
-        for (PoseOverride& o : poseOverrides(fit, track.motion, track.gene, frames, kMoney)) {
+        floats = buildFloatPoses(fit, track.motion, track.gene, m, money);
+        for (PoseOverride& o : poseOverrides(fit, track.motion, track.gene, frames, money)) {
             int slot = -1;
             for (int i = 0; i < 7 && track.gene; ++i)
                 if (kPoseBones[i] == o.bone) slot = i;
@@ -1120,6 +1122,22 @@ bool suplexIsChestGrab(const uint8_t* rdram, uint32_t enemy) {
     return fit && fit->frontCam && !fit->off;
 }
 
+float bustHold(const uint8_t* rdram, uint32_t model) {
+    const Fit* fit = g_pair.fit;
+    if (!g_pair.live || !fit || fit->bust.empty() || (model & kRamMask) != g_pair.enemy || !g_pair.geneTrack ||
+        g_pair.geneTrack->motion != fit->bustMotion || !inRam(g_pair.gene, 0x700u) ||
+        (rd32(rdram, g_pair.gene + kMotionPlaying) & kRamMask) != g_pair.geneMotionPtr)
+        return 0.0f;
+    const float frame = rdF(rdram, g_pair.gene + kMotionFrame);
+    const auto& b = fit->bust;
+    if (frame <= b.front().first || frame >= b.back().first)
+        return frame <= b.front().first ? b.front().second : b.back().second;
+    size_t i = 1u;
+    while (b[i].first < frame) ++i;
+    const float t = (frame - b[i - 1u].first) / (b[i].first - b[i - 1u].first);
+    return std::clamp(b[i - 1u].second + (b[i].second - b[i - 1u].second) * t, 0.0f, 1.0f);
+}
+
 void frame(ps2::CpuContext& ctx) {
     uint8_t* rdram = ctx.rdram;
     stepResizes(rdram);
@@ -1275,8 +1293,11 @@ EE_FUNC(sub_002A8578) {
             }
         }
     }
+    gh_npc_poses_mod::onStartMotion(ctx);
     __imp__sub_002A8578(ctx);
 }
+
+void gh_call_start_motion_orig(ps2::CpuContext& ctx) { __imp__sub_002A8578(ctx); }
 
 // cModel::calcParts (0x00149EB8): apply float-precision posed bones before matrix evaluation.
 EE_FUNC(sub_00149EB8) {

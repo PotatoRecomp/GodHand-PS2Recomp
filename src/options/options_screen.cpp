@@ -13,9 +13,11 @@
 #include "../common/guest_call.h"
 #include "../fps60/fps60.h"
 #include "../gameplay/audio_mixer.h"
+#include "../gameplay/bone_tweaks.h"
 #include "../gameplay/buck_breaker.h"
 #include "../gameplay/game_options.h"
 #include "../gameplay/modern_controls.h"
+#include "../gameplay/npc_poses.h"
 #include "../gameplay/style_presets.h"
 #include "../widescreen/hud_layout.h"
 
@@ -309,6 +311,8 @@ namespace
         g_values["RouletteRatchet"] = flag(gh_roulette_ratchet);
         g_values["SkipIntro"] = flag(gh_skip_intro);
         g_values["UnlockHard"] = flag(gh_unlock_hard);
+        g_values["NpcPoses"] = flag(gh_npc_poses);
+        g_values["Money"] = std::to_string(std::clamp(static_cast<int>(std::lround(gh_money * 100.0f)), 85, 130));
         g_values["MenuLayout"] = gh_menu_stretch ? "stretch" : "4:3";
         for (int i = 0; i < cheats::kCount; ++i)
             g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
@@ -508,6 +512,10 @@ namespace
                 gh_skip_intro = on;
             else if (id == "UnlockHard")
                 gh_unlock_hard = on;
+            else if (id == "NpcPoses")
+                gh_npc_poses = on;
+            else if (id == "Money")
+                gh_money = std::clamp(static_cast<float>(std::atoi(value.c_str())) / 100.0f, 0.85f, 1.30f);
             else if (id == "MenuLayout")
                 gh_menu_stretch = value == "stretch";
             else if (id == "CheatCostume")

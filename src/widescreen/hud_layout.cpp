@@ -17,6 +17,7 @@
 // ponytail: Rearmed's style letters, mouse items, Modern roulette bar, gold counter alignment, F6 dump and the
 // HUD / menu layout switches are left out; add them with the features that need them.
 #include "hud_layout.h"
+#include "roulette_bar.h"
 
 #include "../gameplay/style_presets.h"
 #include "app/app.h"
@@ -183,6 +184,7 @@ void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
         const float y = static_cast<float>(at(i, 1) - yOffset) / 16.0f;
         x0 = std::min(x0, xs[i]), x1 = std::max(x1, xs[i]), y0 = std::min(y0, y), y1 = std::max(y1, y);
     }
+    if (g_inIdTrans) gh_roulette_bar::onDraw(g_curLayout, g_entry, x0, x1, y0, y1, !withOffset);
     if (g_inIdTrans && g_idCaller == kGameOver && !g_ownClaimed) g_menuSeen = true; // the Continue screen
     if (g_ctx.active && g_ctx.key == kPlayerBar) g_playerBarSeen = true;
     // Nudge the minimap and gold counter down when Style S/E/X/Y letters sit round the minimap.
@@ -237,7 +239,19 @@ void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
         }
         return;
     }
-    if (!g_wide || menuNow() || g_ownClaimed || (g_inIdTrans && asIsEntry(rdram))) return;
+    // Modern roulette hint bar (roulette_bar.h): drawn as-is, trimmed symmetrically on the left.
+    if (float cut = 0.0f; g_inIdTrans && n >= 2 && gh_roulette_bar::cutBar(g_curLayout, g_entry, x0, x1, y0, y1, cut)) {
+        for (int i = 0; i < n; ++i) {
+            const float x = cut + (xs[i] - x0) * (x1 - cut) / (x1 - x0);
+            put(i, 0, static_cast<int32_t>(std::lround(x * 16.0f)) + offset);
+        }
+        return;
+    }
+    if (g_inIdTrans && g_wide && asIsEntry(rdram)) return;
+    if (!g_wide || menuNow() || g_ownClaimed) {
+        if (g_inIdTrans) gh_roulette_bar::onPlaced(g_curLayout, g_entry, x0, x1);
+        return;
+    }
     // Drawn from the screen's edge (the low-health red corners): stays stretched with it; not the boss portraits.
     if ((x0 <= 1.0f || x1 >= width - 1.0f) && !(g_inIdTrans && isBossBarCaller(g_idCaller))) return;
     float anchor = 0.5f * width; // everything outside a group: the PS2's 4:3 layout, in the middle
@@ -245,6 +259,7 @@ void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
         extend(g_ctx.key, x0, x1);
         anchor = g_ctx.anchor;
     }
+    if (g_inIdTrans) gh_roulette_bar::onPlaced(g_curLayout, g_entry, anchor + (x0 - anchor) * g_k, anchor + (x1 - anchor) * g_k);
     for (int i = 0; i < n; ++i) {
         const int32_t x = static_cast<int32_t>(std::lround((anchor + (xs[i] - anchor) * g_k) * 16.0f)) + offset;
         std::memcpy(v + 16 * i, &x, 4);
@@ -380,6 +395,7 @@ EE_MID_HOOK(gh_hud_id_entry) {
     uint8_t* rdram = ctx.rdram;
     g_entry = ctx.gpr[5].u32[0] & kRamMask;
     g_glyphIndex = 0;
+    gh_roulette_bar::onEntry(rdram, g_curLayout, g_entry);
     if (g_entryOverride) {
         g_ctx = g_savedCtx;
         g_entryOverride = false;
@@ -421,6 +437,7 @@ EE_MID_HOOK(gh_hud_region_end) {
 
 // Top of every game frame (0x30ADF4).
 EE_MID_HOOK(gh_hud_frame) {
+    gh_roulette_bar::onFrame();
     const uint8_t* rdram = ctx.rdram;
     g_radarShown = g_radarSeen.valid();
     if (g_radarShown) {

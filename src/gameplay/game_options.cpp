@@ -8,9 +8,11 @@
 // - Radial Left/Right Stick Deadzone
 #include "game_options.h"
 #include "audio_mixer.h"
+#include "bone_tweaks.h"
 #include "buck_breaker.h"
 #include "deadzone.h"
 #include "modern_controls.h"
+#include "npc_poses.h"
 #include "punish_fit.h"
 #include "punter_plate.inc"
 #include "radar_glow.h"
@@ -321,6 +323,7 @@ void gh_game_options_init() {
     gh_sprint_traversal_init();
     gh_style_presets_init();
     gh_punish_fit::init();
+    gh_npc_poses_mod::init();
     gh_modern_init();
 }
 
@@ -347,6 +350,8 @@ void gh_game_options_frame(ps2::CpuContext& ctx) {
     gh_style_presets_frame(ctx);
     gh_buck_breaker_frame(ctx);
     gh_punish_fit::frame(ctx);
+    gh_npc_poses_mod::frame(ctx);
+    gh_bone_tweaks::frame(ctx.rdram);
     gh_strafing_tiger_frame(ctx);
     gh_radar_glow_frame(ctx.rdram);
 }
