@@ -29,6 +29,7 @@ Cheat kList[] = {
 };
 const int kCount = static_cast<int>(std::size(kList));
 uint32_t g_costume = 0;
+uint32_t g_roulette_timer = 0;
 
 Cheat* find(const char* id) {
     for (Cheat& c : kList)

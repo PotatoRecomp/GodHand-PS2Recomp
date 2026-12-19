@@ -270,6 +270,7 @@ namespace
         for (int i = 0; i < cheats::kCount; ++i)
             g_values[cheats::kList[i].id] = flag(cheats::kList[i].on);
         g_values["CheatCostume"] = std::to_string(std::min(cheats::g_costume, 4u));
+        g_values["CheatRouletteTimer"] = std::to_string(std::min(cheats::g_roulette_timer, 3u));
         g_values["SoundMode"] = kSoundModes[std::min(rd<uint32_t>(kSoundMode), 2u)];
     }
 
@@ -379,6 +380,8 @@ namespace
                 gh_menu_stretch = value == "stretch";
             else if (id == "CheatCostume")
                 cheats::g_costume = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 4));
+            else if (id == "CheatRouletteTimer")
+                cheats::g_roulette_timer = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 0, 3));
             else if (cheats::Cheat *cheat = cheats::find(setting.id))
                 cheat->on = on;
 #ifdef PS2RECOMP_ANDROID

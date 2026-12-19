@@ -66,6 +66,10 @@ namespace kamite::settings
                                         {"2", "Devil Hand", "DEVIL HAND"},
                                         {"3", "Karate", "KARATE"},
                                         {"4", "Carnival", "CARNIVAL"}};
+        constexpr Choice kRouletteTimers[] = {{"0", "Default (3.4s)", "DEFAULT"},
+                                              {"1", "2x Longer", "2X"},
+                                              {"2", "3x Longer", "3X"},
+                                              {"3", "Unlimited", "UNLIMITED"}};
 
         constexpr Setting base(const char *id, Tab tab, const char *category, const char *name, const char *description,
                                const char *fallback, Kind kind)
@@ -189,6 +193,7 @@ namespace kamite::settings
         toggle(Tab::Gameplay, "Cheats", "Max Combo", "Longest combo string.\nWritten into your save data!", "CheatMaxCombo", false),
         toggle(Tab::Gameplay, "Cheats", "Double God Hand", "Both God Hands & +25% tension gain.\nModel updates on next room load.", "CheatDoubleGodHand", false),
         gameList(choice(Tab::Gameplay, "Cheats", "Costume", "Override Gene's outfit (pair with Double God Hand for twin).\nModel updates on next room load.", "CheatCostume", "0", kCostumes)),
+        gameList(choice(Tab::Gameplay, "Cheats", "Roulette Timer", "Extend or disable the God Reel selection countdown.", "CheatRouletteTimer", "0", kRouletteTimers)),
 
         // ---- Sound ----------------------------------------------------------------------------------------------
 #ifdef PS2RECOMP_ANDROID

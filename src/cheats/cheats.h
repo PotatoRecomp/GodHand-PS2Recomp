@@ -14,5 +14,7 @@ extern const int kCount;
 // 0 = Default (save), 1 = Original (0), 2 = Devil Hand (2), 3 = Karate (4), 4 = Carnival (6).
 // Pairs with CheatDoubleGodHand (sets odd bit -> 1/3/5/7); updates on next room load.
 extern uint32_t g_costume;
+// God Reel (roulette) timer duration: 0 = Default (1x), 1 = 2x, 2 = 3x, 3 = Unlimited (disabled).
+extern uint32_t g_roulette_timer;
 Cheat* find(const char* id);
 }

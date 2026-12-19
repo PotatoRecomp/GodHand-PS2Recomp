@@ -60,6 +60,7 @@ const app::GameInfo app::kGame = {
         {"cheat_max_combo", &cheats::kList[10].on, nullptr},
         {"cheat_double_god_hand", &cheats::kList[11].on, nullptr},
         {"cheat_costume", nullptr, &cheats::g_costume},
+        {"cheat_roulette_timer", nullptr, &cheats::g_roulette_timer},
     },
     .load = app::keys::Load,
     .save = app::keys::Save,
@@ -97,6 +98,7 @@ const app::GameInfo app::kGame = {
     },
     .choices = {
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
+        {"cheat_roulette_timer", "Roulette Timer", "CHEATS", &cheats::g_roulette_timer, 0, {"Default", "2x", "3x", "Unlimited"}},
     },
     .ui_active = screen_draw::active,
     .game_frame_count = gh_game_frame_count,

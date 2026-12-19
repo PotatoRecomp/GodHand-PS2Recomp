@@ -1225,6 +1225,19 @@ name = "gh_tension_r2_phase"
 address = 0x00145898
 name = "gh_roulette_dpad"
 
+# God Reel (roulette) timer pacing (30/60 FPS) & duration cheat (src/gameplay/roulette.cpp, SLUS_215.03).
+[[hook]]
+address = 0x001147cc
+name = "gh_roulette_timer_game"
+
+[[hook]]
+address = 0x0011495c
+name = "gh_roulette_pose_hold"
+
+[[hook]]
+address = 0x00145310
+name = "gh_roulette_timer_hud"
+
 # God Hand: Rearmed's cheats (src/cheats).
 [[hook]]
 address = 0x0030adf8
