@@ -19,11 +19,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Checks GitHub Releases (public API, no token required) for manually published
@@ -518,20 +521,143 @@ final class AppUpdater {
     private static FetchResult fetchLatestRelease(String repo, String currentTag) {
         String apiUrl = "https://api.github.com/repos/" + repo + "/releases/latest";
         HttpURLConnection conn = null;
+        int apiCode = -1;
+        String apiErr = null;
         try {
             conn = openHttpsWithRedirects(apiUrl, "application/vnd.github+json", currentTag);
-            int code = conn.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK) {
-                return new FetchResult(null, code, "GitHub API returned HTTP " + code);
+            apiCode = conn.getResponseCode();
+            if (apiCode == HttpURLConnection.HTTP_OK) {
+                String json = readBoundedString(conn.getInputStream(), MAX_JSON_BYTES);
+                ReleaseInfo info = parseReleaseJson(json);
+                if (info != null) {
+                    return new FetchResult(info, apiCode, null);
+                }
+                apiErr = "Release metadata was empty or invalid";
+            } else if (apiCode == HttpURLConnection.HTTP_NOT_FOUND) {
+                return new FetchResult(null, apiCode, "GitHub API returned HTTP 404");
+            } else {
+                apiErr = "GitHub API returned HTTP " + apiCode;
             }
-            String json = readBoundedString(conn.getInputStream(), MAX_JSON_BYTES);
-            ReleaseInfo info = parseReleaseJson(json);
-            if (info == null) {
-                return new FetchResult(null, code, "Release metadata was empty or invalid");
-            }
-            return new FetchResult(info, code, null);
         } catch (Throwable t) {
-            Log.d(TAG, "Update check failed: " + t.getMessage());
+            Log.d(TAG, "GitHub API update check failed: " + t.getMessage());
+            apiErr = t.getMessage() != null && !t.getMessage().isEmpty()
+                    ? t.getMessage()
+                    : t.getClass().getSimpleName();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+
+        // Fallback to non-API github.com web endpoints (no 60 req/hr IP rate limit on CG-NAT/mobile networks).
+        FetchResult web = fetchLatestReleaseWebFallback(repo, currentTag);
+        if (web.info != null || web.httpCode == HttpURLConnection.HTTP_NOT_FOUND) {
+            return web;
+        }
+        return new FetchResult(null, apiCode, apiErr != null ? apiErr : web.error);
+    }
+
+    private static FetchResult fetchLatestReleaseWebFallback(String repo, String currentTag) {
+        HttpURLConnection conn = null;
+        try {
+            String latestUrl = "https://github.com/" + repo + "/releases/latest";
+            conn = openHttpsWithRedirects(latestUrl, "text/html", currentTag);
+            int code = conn.getResponseCode();
+            String finalUrl = conn.getURL() != null ? conn.getURL().toString() : "";
+            conn.disconnect();
+            conn = null;
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                return new FetchResult(null, code, "No public releases found");
+            }
+            if (code != HttpURLConnection.HTTP_OK) {
+                return new FetchResult(null, code, "GitHub web returned HTTP " + code);
+            }
+            int tagMarker = finalUrl.indexOf("/releases/tag/");
+            if (tagMarker < 0) {
+                return new FetchResult(null, HttpURLConnection.HTTP_NOT_FOUND, "No public releases found");
+            }
+            String rawTag = finalUrl.substring(tagMarker + "/releases/tag/".length());
+            int q = rawTag.indexOf('?');
+            if (q >= 0) rawTag = rawTag.substring(0, q);
+            int h = rawTag.indexOf('#');
+            if (h >= 0) rawTag = rawTag.substring(0, h);
+            String tag = URLDecoder.decode(rawTag, "UTF-8").trim();
+            if (tag.isEmpty()) {
+                return new FetchResult(null, code, "Could not parse release tag");
+            }
+
+            // 1) Fetch expanded_assets HTML fragment for exact APK asset URL.
+            String bestApkName = "";
+            String bestApkUrl = "";
+            int bestScore = -1;
+            try {
+                String assetsUrl = "https://github.com/" + repo + "/releases/expanded_assets/" + rawTag;
+                conn = openHttpsWithRedirects(assetsUrl, "text/html", currentTag);
+                if (conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    String html = readBoundedString(conn.getInputStream(), MAX_JSON_BYTES);
+                    Pattern p = Pattern.compile("href=\"([^\"]+/releases/download/[^\"]+\\.apk)\"", Pattern.CASE_INSENSITIVE);
+                    Matcher m = p.matcher(html);
+                    while (m.find()) {
+                        String href = m.group(1);
+                        String fullUrl = href.startsWith("https://") ? href : ("https://github.com" + href);
+                        int slash = fullUrl.lastIndexOf('/');
+                        String aName = slash >= 0 ? URLDecoder.decode(fullUrl.substring(slash + 1), "UTF-8") : "update.apk";
+                        String lower = aName.toLowerCase(Locale.US);
+                        int score = 0;
+                        if (lower.contains("arm64")) score += 2;
+                        if (lower.contains("release")) score += 1;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestApkName = aName;
+                            bestApkUrl = fullUrl;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                    conn = null;
+                }
+            }
+
+            // 2) Fetch releases.atom feed for release title and full changelog (no API rate limit).
+            String releaseName = tag;
+            String body = "";
+            try {
+                String atomUrl = "https://github.com/" + repo + "/releases.atom";
+                conn = openHttpsWithRedirects(atomUrl, "application/atom+xml,text/xml,*/*", currentTag);
+                if (conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    String atom = readBoundedString(conn.getInputStream(), MAX_JSON_BYTES);
+                    String needle = "/releases/tag/" + rawTag;
+                    int pos = atom.indexOf(needle);
+                    if (pos >= 0) {
+                        int entryStart = atom.lastIndexOf("<entry>", pos);
+                        int entryEnd = atom.indexOf("</entry>", pos);
+                        if (entryStart >= 0 && entryEnd > entryStart) {
+                            String entry = atom.substring(entryStart, entryEnd);
+                            Matcher tm = Pattern.compile("<title[^>]*>(.*?)</title>", Pattern.DOTALL).matcher(entry);
+                            if (tm.find()) {
+                                String t = unescapeXml(tm.group(1)).trim();
+                                if (!t.isEmpty()) releaseName = t;
+                            }
+                            Matcher cm = Pattern.compile("<content[^>]*>(.*?)</content>", Pattern.DOTALL).matcher(entry);
+                            if (cm.find()) {
+                                body = htmlToPlainText(unescapeXml(cm.group(1)));
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                    conn = null;
+                }
+            }
+
+            return new FetchResult(new ReleaseInfo(tag, releaseName, body, finalUrl, bestApkName, bestApkUrl, 0L),
+                    HttpURLConnection.HTTP_OK, null);
+        } catch (Throwable t) {
+            Log.d(TAG, "Web fallback update check failed: " + t.getMessage());
             String msg = t.getMessage() != null && !t.getMessage().isEmpty()
                     ? t.getMessage()
                     : t.getClass().getSimpleName();
@@ -539,6 +665,28 @@ final class AppUpdater {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private static String unescapeXml(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return s.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&amp;", "&");
+    }
+
+    private static String htmlToPlainText(String html) {
+        if (html == null || html.isEmpty()) return "";
+        String s = html;
+        s = s.replaceAll("(?i)<br\\s*/?>", "\n");
+        s = s.replaceAll("(?i)<li[^>]*>", "\n- ");
+        s = s.replaceAll("(?i)</(p|div|h[1-6]|ul|ol|li|tr)>", "\n");
+        s = s.replaceAll("<[^>]+>", "");
+        s = unescapeXml(s);
+        s = s.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").trim();
+        return s;
     }
 
     private static HttpURLConnection openHttpsWithRedirects(String urlStr, String accept, String currentTag)
