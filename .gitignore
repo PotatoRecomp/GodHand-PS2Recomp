@@ -11,3 +11,5 @@ CrashDumps/
 *.zip
 settings.toml
 android/report-server.txt
+
+sdk.patch
