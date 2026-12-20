@@ -400,8 +400,7 @@ EE_MID_HOOK(gh_roulette_pose_hold) {
     if (!inRam(gene, kPlRouletteConfirmed + 4u)) return;
     const int32_t timer = rd<int32_t>(ctx.rdram, gene + kPlRouletteTimer);
     const int32_t confirmed = rd<int32_t>(ctx.rdram, gene + kPlRouletteConfirmed);
-    const uint16_t flags = rd<uint16_t>(ctx.rdram, gene + kPlRouletteFlags);
-    if (timer > 0 && confirmed == 0 && (flags & 0x100u) != 0u)
+    if (timer > 0 && confirmed == 0)
         ctx.gpr[2].u64[0] = 0ull;
 }
 

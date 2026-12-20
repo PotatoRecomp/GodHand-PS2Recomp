@@ -179,6 +179,47 @@ static bool validateGodHandIso(ps2::host::Iso9660Reader& iso,
         }
     }
 
+    // 3. Probe st1/r100.dat and se/r100.afs (~1035 MB in Redump _DATA.AFS) to catch Stage 1-1 loading hangs
+    const auto st1It = paths.find("st1/r100.dat");
+    if (st1It != paths.end() && st1It->second < afsCount) {
+        const uint32_t soff = le32(toc, 8u + 8u * st1It->second);
+        const uint32_t ssz = le32(toc, 12u + 8u * st1It->second);
+        uint8_t shdr[8]{};
+        if (ssz < 16u || iso.read_file_bytes(*afsOpt, soff, shdr, 8u) != 8u) {
+            reason = "st1/r100.dat unreadable (ISO truncated)";
+            LOGE("iso-check: FAILED on %s (%llu bytes): %s (off=0x%08X sz=%u)",
+                 iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+                 reason.c_str(), soff, ssz);
+            return false;
+        }
+        const uint32_t scnt = static_cast<uint32_t>(shdr[0]) | (static_cast<uint32_t>(shdr[1]) << 8) |
+                              (static_cast<uint32_t>(shdr[2]) << 16) | (static_cast<uint32_t>(shdr[3]) << 24);
+        const uint32_t sfirst = static_cast<uint32_t>(shdr[4]) | (static_cast<uint32_t>(shdr[5]) << 8) |
+                                (static_cast<uint32_t>(shdr[6]) << 16) | (static_cast<uint32_t>(shdr[7]) << 24);
+        if (scnt == 0u || scnt > 0x10000u || sfirst < 4u + 4u * scnt || sfirst >= ssz) {
+            reason = "st1/r100.dat header corrupted";
+            LOGE("iso-check: FAILED on %s (%llu bytes): %s (cnt=0x%X first=0x%X off=0x%08X sz=%u)",
+                 iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+                 reason.c_str(), scnt, sfirst, soff, ssz);
+            return false;
+        }
+    }
+
+    const auto se1It = paths.find("se/r100.afs");
+    if (se1It != paths.end() && se1It->second < afsCount) {
+        const uint32_t aoff = le32(toc, 8u + 8u * se1It->second);
+        const uint32_t asz = le32(toc, 12u + 8u * se1It->second);
+        uint8_t ahdr[8]{};
+        if (asz < 16u || iso.read_file_bytes(*afsOpt, aoff, ahdr, 8u) != 8u ||
+            std::memcmp(ahdr, "AFS", 3) != 0) {
+            reason = "se/r100.afs header corrupted";
+            LOGE("iso-check: FAILED on %s (%llu bytes): %s (magic=%02X%02X%02X%02X off=0x%08X sz=%u)",
+                 iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+                 reason.c_str(), ahdr[0], ahdr[1], ahdr[2], ahdr[3], aoff, asz);
+            return false;
+        }
+    }
+
     LOGR("iso-check: OK (%s, %llu bytes, pl00 cnt=%u)", iso_path.filename().string().c_str(),
          static_cast<unsigned long long>(ec ? 0ull : isoBytes), pcnt);
     return true;
