@@ -1881,3 +1881,529 @@ ADXT_StartAfs = 0x0032bb48
 ADXT_StartMem = 0x0032bd50
 ADXT_StartMemIdx = 0x0032bdc0
 ADX_DeriveKey = 0x0033c548
+
+# Ahead-of-time compiled VU1 microprograms from SLUS_215.03 (0x003FC9F8..0x0040A3C8)
+
+[[vu1_program]]
+hash = "0xdf979cf4c927b69f"
+entry = 0x0000
+elf = 0x003FC9F8
+base = 0x0000
+size = 0x0870
+vif_mpg = true
+# prog 0: 17 insts
+
+[[vu1_program]]
+hash = "0xc18a419e488cf5e5"
+entry = 0x0088
+elf = 0x003FC9F8
+base = 0x0000
+size = 0x0870
+vif_mpg = true
+# prog 0: 122 insts
+
+[[vu1_program]]
+hash = "0x6ab065e0ddc134b1"
+entry = 0x0458
+elf = 0x003FC9F8
+base = 0x0000
+size = 0x0870
+vif_mpg = true
+# prog 0: 121 insts
+
+[[vu1_program]]
+hash = "0xcd811b5ed8ff4713"
+entry = 0x0520
+elf = 0x003FC9F8
+base = 0x0000
+size = 0x0870
+vif_mpg = true
+# prog 0: 76 insts
+
+[[vu1_program]]
+hash = "0xe480e56126a39d05"
+entry = 0x0780
+elf = 0x003FC9F8
+base = 0x0000
+size = 0x0870
+vif_mpg = true
+# prog 0: 78 insts
+
+[[vu1_program]]
+hash = "0x74828fcbc5c796bd"
+entry = 0x0000
+elf = 0x003FD288
+base = 0x0000
+size = 0x01B0
+# prog 1: 53 insts
+
+[[vu1_program]]
+hash = "0x44fdad43d6ecf4e5"
+entry = 0x0000
+elf = 0x003FD448
+base = 0x0000
+size = 0x0028
+# prog 2: 4 insts
+
+[[vu1_program]]
+hash = "0x7a666d8832c3d891"
+entry = 0x0000
+elf = 0x003FD488
+base = 0x0000
+size = 0x0368
+# prog 3: 23 insts
+
+[[vu1_program]]
+hash = "0xa16b6e0a8f6058f4"
+entry = 0x00B8
+elf = 0x003FD488
+base = 0x0000
+size = 0x0368
+# prog 3: 84 insts
+
+[[vu1_program]]
+hash = "0xc177e1f627f79d36"
+entry = 0x0358
+elf = 0x003FD488
+base = 0x0000
+size = 0x0368
+# prog 3: 86 insts
+
+[[vu1_program]]
+hash = "0x0ce45a218dfd3522"
+entry = 0x0000
+elf = 0x003FD808
+base = 0x0000
+size = 0x0530
+# prog 4: 23 insts
+
+[[vu1_program]]
+hash = "0x1a3ce29ab5b84702"
+entry = 0x00B8
+elf = 0x003FD808
+base = 0x0000
+size = 0x0530
+# prog 4: 141 insts
+
+[[vu1_program]]
+hash = "0x5b50234eae2d4ac1"
+entry = 0x0520
+elf = 0x003FD808
+base = 0x0000
+size = 0x0530
+# prog 4: 143 insts
+
+[[vu1_program]]
+hash = "0xcf3054df4f45fc3d"
+entry = 0x0000
+elf = 0x003FDD58
+base = 0x0000
+size = 0x1570
+vif_mpg = true
+# prog 5: 22 insts
+
+[[vu1_program]]
+hash = "0xe648b3770050f904"
+entry = 0x00B0
+elf = 0x003FDD58
+base = 0x0000
+size = 0x1570
+vif_mpg = true
+# prog 5: 662 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x5e04c31d847ed342"
+entry = 0x0500
+elf = 0x003FDD58
+base = 0x0000
+size = 0x1570
+vif_mpg = true
+# prog 5: 664 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0xfb502a9d45629f2e"
+entry = 0x00B8
+elf = 0x003FF2F8
+base = 0x0000
+size = 0x0608
+# prog 6: 168 insts
+
+[[vu1_program]]
+hash = "0xc4e84ef240cc5212"
+entry = 0x05F8
+elf = 0x003FF2F8
+base = 0x0000
+size = 0x0608
+# prog 6: 170 insts
+
+[[vu1_program]]
+hash = "0xa4ba6dac5d338639"
+entry = 0x0000
+elf = 0x003FF918
+base = 0x0000
+size = 0x07A0
+# prog 7: 23 insts
+
+[[vu1_program]]
+hash = "0x22be41a42a0ceec9"
+entry = 0x00B8
+elf = 0x003FF918
+base = 0x0000
+size = 0x07A0
+# prog 7: 219 insts
+
+[[vu1_program]]
+hash = "0x53e3e3a653774c16"
+entry = 0x0790
+elf = 0x003FF918
+base = 0x0000
+size = 0x07A0
+# prog 7: 221 insts
+
+[[vu1_program]]
+hash = "0x9d084547c1fbc696"
+entry = 0x00B8
+elf = 0x004000D8
+base = 0x0000
+size = 0x0708
+# prog 8: 200 insts
+
+[[vu1_program]]
+hash = "0xcd9b5c640b62c503"
+entry = 0x06F8
+elf = 0x004000D8
+base = 0x0000
+size = 0x0708
+# prog 8: 202 insts
+
+[[vu1_program]]
+hash = "0xc9d6e26fdacef0a2"
+entry = 0x00B8
+elf = 0x004007F8
+base = 0x0000
+size = 0x0498
+# prog 9: 122 insts
+
+[[vu1_program]]
+hash = "0xeb196da5c7cbd714"
+entry = 0x0488
+elf = 0x004007F8
+base = 0x0000
+size = 0x0498
+# prog 9: 124 insts
+
+[[vu1_program]]
+hash = "0x87e57eb150c83c8d"
+entry = 0x00B8
+elf = 0x00400CA8
+base = 0x0000
+size = 0x03B0
+# prog 10: 93 insts
+
+[[vu1_program]]
+hash = "0x435dc692eecfd24e"
+entry = 0x03A0
+elf = 0x00400CA8
+base = 0x0000
+size = 0x03B0
+# prog 10: 95 insts
+
+[[vu1_program]]
+hash = "0x8fe39c14f11f7f11"
+entry = 0x0000
+elf = 0x00401078
+base = 0x0000
+size = 0x0500
+# prog 11: 24 insts
+
+[[vu1_program]]
+hash = "0x159c77e110377cbf"
+entry = 0x00C0
+elf = 0x00401078
+base = 0x0000
+size = 0x0500
+# prog 11: 132 insts
+
+[[vu1_program]]
+hash = "0x86b896a6da12c9db"
+entry = 0x04A8
+elf = 0x00401078
+base = 0x0000
+size = 0x0500
+# prog 11: 134 insts
+
+[[vu1_program]]
+hash = "0x980685697aed8c15"
+entry = 0x04F0
+elf = 0x00401078
+base = 0x0000
+size = 0x0500
+# prog 11: 134 insts
+
+[[vu1_program]]
+hash = "0x6b799a3a301c4e4f"
+entry = 0x0000
+elf = 0x00401588
+base = 0x0000
+size = 0x11C0
+vif_mpg = true
+# prog 12: 26 insts
+
+[[vu1_program]]
+hash = "0x145eff0f54296007"
+entry = 0x00D0
+elf = 0x00401588
+base = 0x0000
+size = 0x11C0
+vif_mpg = true
+# prog 12: 540 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x8fc925c3c21e1391"
+entry = 0x0330
+elf = 0x00401588
+base = 0x0000
+size = 0x11C0
+vif_mpg = true
+# prog 12: 542 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x7dc2cebbfa7968eb"
+entry = 0x0000
+elf = 0x00402778
+base = 0x0000
+size = 0x1410
+vif_mpg = true
+# prog 13: 27 insts
+
+[[vu1_program]]
+hash = "0x86079b92c967dd8e"
+entry = 0x00D8
+elf = 0x00402778
+base = 0x0000
+size = 0x1410
+vif_mpg = true
+# prog 13: 613 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x16155df6ce0ac1e3"
+entry = 0x03F0
+elf = 0x00402778
+base = 0x0000
+size = 0x1410
+vif_mpg = true
+# prog 13: 615 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x5f6f90ec4b068dbb"
+entry = 0x2000
+elf = 0x00403BB8
+base = 0x2000
+size = 0x0388
+# prog 14: 24 insts
+
+[[vu1_program]]
+hash = "0x25d355ec633d0b47"
+entry = 0x20C0
+elf = 0x00403BB8
+base = 0x2000
+size = 0x0388
+# prog 14: 85 insts
+
+[[vu1_program]]
+hash = "0x68ed59a7781f8558"
+entry = 0x2338
+elf = 0x00403BB8
+base = 0x2000
+size = 0x0388
+# prog 14: 87 insts
+
+[[vu1_program]]
+hash = "0x5081401a5d61a9a3"
+entry = 0x2378
+elf = 0x00403BB8
+base = 0x2000
+size = 0x0388
+# prog 14: 87 insts
+
+[[vu1_program]]
+hash = "0x2c886f5e5aac3ddb"
+entry = 0x0000
+elf = 0x00403F58
+base = 0x0000
+size = 0x12A0
+vif_mpg = true
+# prog 15: 32 insts
+
+[[vu1_program]]
+hash = "0xe52bd26a0bb386d6"
+entry = 0x0100
+elf = 0x00403F58
+base = 0x0000
+size = 0x12A0
+vif_mpg = true
+# prog 15: 562 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x9a743c8e1336cb5a"
+entry = 0x0410
+elf = 0x00403F58
+base = 0x0000
+size = 0x12A0
+vif_mpg = true
+# prog 15: 564 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x526c51d538162857"
+entry = 0x0000
+elf = 0x00405228
+base = 0x0000
+size = 0x1248
+vif_mpg = true
+# prog 16: 27 insts
+
+[[vu1_program]]
+hash = "0xb882d493136d6aec"
+entry = 0x00D8
+elf = 0x00405228
+base = 0x0000
+size = 0x1248
+vif_mpg = true
+# prog 16: 556 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x5da035771a2db416"
+entry = 0x03B8
+elf = 0x00405228
+base = 0x0000
+size = 0x1248
+vif_mpg = true
+# prog 16: 558 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x9ab09c77a48fc7e9"
+entry = 0x0000
+elf = 0x00406498
+base = 0x0000
+size = 0x11E8
+vif_mpg = true
+# prog 17: 25 insts
+
+[[vu1_program]]
+hash = "0xd55a490bd9d311f8"
+entry = 0x00C8
+elf = 0x00406498
+base = 0x0000
+size = 0x11E8
+vif_mpg = true
+# prog 17: 546 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0xde065b65e9aa4f2e"
+entry = 0x0358
+elf = 0x00406498
+base = 0x0000
+size = 0x11E8
+vif_mpg = true
+# prog 17: 548 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x1ed3403fb482c56a"
+entry = 0x00D0
+elf = 0x004076A8
+base = 0x0000
+size = 0x11F8
+vif_mpg = true
+# prog 18: 547 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x9afbe436f0d9c3f7"
+entry = 0x0368
+elf = 0x004076A8
+base = 0x0000
+size = 0x11F8
+vif_mpg = true
+# prog 18: 549 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0xcfda5ecb187857b5"
+entry = 0x0000
+elf = 0x004088C8
+base = 0x0000
+size = 0x1468
+vif_mpg = true
+# prog 19: 25 insts
+
+[[vu1_program]]
+hash = "0xf4a9213e5ec219bf"
+entry = 0x00C8
+elf = 0x004088C8
+base = 0x0000
+size = 0x1468
+vif_mpg = true
+# prog 19: 626 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0x0dec2c607202c776"
+entry = 0x05E0
+elf = 0x004088C8
+base = 0x0000
+size = 0x1468
+vif_mpg = true
+# prog 19: 628 insts, JR/JALR
+
+[[vu1_program]]
+hash = "0xb4d836dadfbfd2b2"
+entry = 0x0000
+elf = 0x00409D58
+base = 0x0000
+size = 0x0350
+# prog 20: 23 insts
+
+[[vu1_program]]
+hash = "0x960cc64b9ba3f86c"
+entry = 0x00B8
+elf = 0x00409D58
+base = 0x0000
+size = 0x0350
+# prog 20: 81 insts
+
+[[vu1_program]]
+hash = "0x6bb8c3d85ae22a7b"
+entry = 0x0328
+elf = 0x00409D58
+base = 0x0000
+size = 0x0350
+# prog 20: 83 insts
+
+[[vu1_program]]
+hash = "0x18e247882f4dbc81"
+entry = 0x2000
+elf = 0x0040A0C8
+base = 0x2000
+size = 0x0308
+# prog 21: 23 insts
+
+[[vu1_program]]
+hash = "0xc6fa02c3e906f90c"
+entry = 0x20B8
+elf = 0x0040A0C8
+base = 0x2000
+size = 0x0308
+# prog 21: 70 insts
+
+[[vu1_program]]
+hash = "0xd2006224d4cb1434"
+entry = 0x22B8
+elf = 0x0040A0C8
+base = 0x2000
+size = 0x0308
+# prog 21: 72 insts
+
+[[vu1_program]]
+hash = "0x2d7129771ceb6bf6"
+entry = 0x22F8
+elf = 0x0040A0C8
+base = 0x2000
+size = 0x0308
+# prog 21: 72 insts
