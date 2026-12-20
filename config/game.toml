@@ -1152,6 +1152,12 @@ replace = true
 address = 0x002d5aac
 name = "gh_fps60_task_sleep"
 
+# Guard Cloth::AddWind (0x002AE218) against NULL/dangling/corrupted Cloth* infinite loop (0 FPS freeze in r105; src/game/cloth_guard.cpp).
+[[hook]]
+address = 0x002ae268
+name = "gh_cloth_addwind_guard"
+replace = true
+
 # The vblank handler's GS_CSR read: FIELD without draining the GS worker (src/common/framerate.cpp).
 [[hook]]
 address = 0x0030b258

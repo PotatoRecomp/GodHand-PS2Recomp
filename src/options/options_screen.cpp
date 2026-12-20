@@ -867,30 +867,94 @@ namespace
         walk(0u, {}, 0);
 
         int loaded = 0;
+        std::string firstFail;
         for (int slot = 0; slot <= kCustomSlot; ++slot)
         {
             const presets::Text &pt = presets::text(presetOfSlot(slot));
             const std::string discPath = presets::photoPath(pt.photo);
             const auto it = paths.find(discPath);
             if (it == paths.end() || it->second >= afsCount)
+            {
+                if (firstFail.empty())
+                    firstFail = discPath + " missing in FST";
                 continue;
+            }
             const uint32_t off = le32(toc, 8u + 8u * it->second);
             const uint32_t sz = le32(toc, 12u + 8u * it->second);
             if (sz < 0x40u || sz > 4u * 1024u * 1024u)
+            {
+                if (firstFail.empty())
+                    firstFail = discPath + " bad toc sz=" + std::to_string(sz);
                 continue;
+            }
             std::vector<uint8_t> tm2(sz);
-            if (rt->iso->read_file_bytes(*afsOpt, off, tm2.data(), sz) != sz)
+            const size_t got = rt->iso->read_file_bytes(*afsOpt, off, tm2.data(), sz);
+            if (got != sz)
+            {
+                if (firstFail.empty())
+                {
+                    char buf[160];
+                    std::snprintf(buf, sizeof(buf), "%s short read %zu/%u at afs_off=0x%08X",
+                                  discPath.c_str(), got, sz, off);
+                    firstFail = buf;
+                }
                 continue;
+            }
             int w = 0, h = 0;
             std::vector<uint8_t> rgba;
             if (!presets::decodePhoto(tm2, w, h, rgba))
+            {
+                if (firstFail.empty())
+                {
+                    char buf[160];
+                    std::snprintf(buf, sizeof(buf), "%s bad TIM2 magic=%02X%02X%02X%02X at afs_off=0x%08X",
+                                  discPath.c_str(), tm2[0], tm2[1], tm2[2], tm2[3], off);
+                    firstFail = buf;
+                }
                 continue;
+            }
             const std::string key = "preset_photo_" + std::to_string(pt.photo);
             screen_draw::wantRgba(key, w, h, std::move(rgba));
             g_presetPhoto[static_cast<size_t>(slot)] = key;
             ++loaded;
         }
         LOGR("options: decoded %d/%d preset Olivia photos from disc", loaded, kCustomSlot + 1);
+
+        // Quick _DATA.AFS integrity probe for pl/pl00.dat (Gene's model/moveset) when preset photos fail
+        // or to catch corrupted/incomplete ISOs early in bug reports.
+        bool pl00Ok = false;
+        std::string pl00Diag = "missing in FST";
+        if (const auto pit = paths.find("pl/pl00.dat"); pit != paths.end() && pit->second < afsCount)
+        {
+            const uint32_t poff = le32(toc, 8u + 8u * pit->second);
+            const uint32_t psz = le32(toc, 12u + 8u * pit->second);
+            uint8_t phdr[8]{};
+            const size_t pgot = (psz >= 16u) ? rt->iso->read_file_bytes(*afsOpt, poff, phdr, 8u) : 0u;
+            if (pgot == 8u)
+            {
+                const uint32_t pcnt = static_cast<uint32_t>(phdr[0]) | (static_cast<uint32_t>(phdr[1]) << 8) |
+                                      (static_cast<uint32_t>(phdr[2]) << 16) | (static_cast<uint32_t>(phdr[3]) << 24);
+                const uint32_t pfirst = static_cast<uint32_t>(phdr[4]) | (static_cast<uint32_t>(phdr[5]) << 8) |
+                                        (static_cast<uint32_t>(phdr[6]) << 16) | (static_cast<uint32_t>(phdr[7]) << 24);
+                pl00Ok = (pcnt > 0u && pcnt <= 0x10000u && pfirst >= 4u + 4u * pcnt && pfirst < psz);
+                char buf[128];
+                std::snprintf(buf, sizeof(buf), "%s(cnt=0x%X first=0x%X off=0x%08X sz=%u)",
+                              pl00Ok ? "ok" : "bad", pcnt, pfirst, poff, psz);
+                pl00Diag = buf;
+            }
+            else
+            {
+                char buf[128];
+                std::snprintf(buf, sizeof(buf), "short-read(%zu/8 off=0x%08X sz=%u)", pgot, poff, psz);
+                pl00Diag = buf;
+            }
+        }
+        if (loaded < kCustomSlot + 1 || !pl00Ok)
+        {
+            LOGE("iso-check: _DATA.AFS mismatch/corruption (olivia=%d/%d [%s], pl00=%s, afs_lsn=%u afs_sz=%u fst_lsn=%u fst_sz=%u cnt=%u)",
+                 loaded, kCustomSlot + 1, firstFail.empty() ? "ok" : firstFail.c_str(), pl00Diag.c_str(),
+                 afsOpt->lsn, afsOpt->size, fstOpt->lsn, fstOpt->size, afsCount);
+        }
     }
 
     Screen &screenOf(int kind, uint32_t self)

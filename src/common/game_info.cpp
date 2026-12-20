@@ -2,6 +2,12 @@
 #include "app/keys.h"
 #include "app/menu.h"
 #include "core/input.h"
+#include "core/log.h"
+#include "elf/iso9660.h"
+#include <cctype>
+#include <cstring>
+#include <functional>
+#include <map>
 #ifndef PS2RECOMP_ANDROID
 #include <imgui.h>
 #endif
@@ -45,6 +51,137 @@ static void init() {
     input::UseSinglePlayer();
     install_rd9_sound();
     gh_game_options_init();
+}
+
+static bool validateGodHandIso(ps2::host::Iso9660Reader& iso,
+                               const std::filesystem::path& iso_path,
+                               std::string& reason) {
+    auto afsOpt = iso.find_file("_DATA.AFS");
+    auto fstOpt = iso.find_file("GODHAND.FST");
+    if (!afsOpt || !fstOpt || fstOpt->size < 16u || fstOpt->size > 8u * 1024u * 1024u) {
+        reason = "_DATA.AFS or GODHAND.FST missing";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+
+    auto le32 = [](const std::vector<uint8_t>& b, size_t o) -> uint32_t {
+        if (o + 4u > b.size()) return 0u;
+        return static_cast<uint32_t>(b[o]) | (static_cast<uint32_t>(b[o + 1]) << 8) |
+               (static_cast<uint32_t>(b[o + 2]) << 16) | (static_cast<uint32_t>(b[o + 3]) << 24);
+    };
+
+    std::vector<uint8_t> head(8u);
+    if (iso.read_file_bytes(*afsOpt, 0u, head.data(), 8u) != 8u || std::memcmp(head.data(), "AFS", 3) != 0) {
+        reason = "_DATA.AFS header invalid";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+    const uint32_t afsCount = le32(head, 4u);
+    if (afsCount == 0u || afsCount > 100000u) {
+        reason = "_DATA.AFS entry count invalid";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+
+    std::vector<uint8_t> toc(16u + 8u * static_cast<size_t>(afsCount));
+    if (iso.read_file_bytes(*afsOpt, 0u, toc.data(), toc.size()) != toc.size()) {
+        reason = "_DATA.AFS TOC unreadable";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+
+    std::vector<uint8_t> fst(fstOpt->size);
+    if (iso.read_file_bytes(*fstOpt, 0u, fst.data(), fst.size()) != fst.size() ||
+        std::memcmp(fst.data(), "FST", 3) != 0) {
+        reason = "GODHAND.FST unreadable";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+    const uint32_t stringsOff = le32(fst, 8u), entriesOff = le32(fst, 12u);
+    if (stringsOff > fst.size() || entriesOff > fst.size() || stringsOff > entriesOff) {
+        reason = "GODHAND.FST table invalid";
+        LOGE("iso-check: FAILED on %s: %s", iso_path.filename().string().c_str(), reason.c_str());
+        return false;
+    }
+
+    auto lowerStr = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    auto nameAt = [&](uint32_t o) {
+        std::string s;
+        for (size_t i = stringsOff + o; i < entriesOff && fst[i] != 0u; ++i) s.push_back(static_cast<char>(fst[i]));
+        return s;
+    };
+    std::map<std::string, uint32_t> paths;
+    std::function<void(uint32_t, const std::string&, int)> walk = [&](uint32_t o, const std::string& prefix, int depth) {
+        if (depth > 16) return;
+        for (;; o += 12u) {
+            const size_t at = entriesOff + o;
+            if (at + 12u > fst.size()) return;
+            const uint8_t type = fst[at];
+            const uint32_t name = le32(fst, at + 4u), val = le32(fst, at + 8u);
+            if (type == 3u) return;
+            const std::string p = prefix.empty() ? nameAt(name) : prefix + "/" + nameAt(name);
+            if (type == 1u) walk(val, p, depth + 1);
+            else if (type == 2u) paths[lowerStr(p)] = val;
+            else return;
+        }
+    };
+    walk(0u, {}, 0);
+
+    std::error_code ec;
+    const uint64_t isoBytes = std::filesystem::file_size(iso_path, ec);
+
+    // 1. Probe pl/pl00.dat (Gene's model & moveset, ~997.8 MB in Redump _DATA.AFS)
+    const auto pit = paths.find("pl/pl00.dat");
+    if (pit == paths.end() || pit->second >= afsCount) {
+        reason = "pl/pl00.dat missing in FST";
+        LOGE("iso-check: FAILED on %s (%llu bytes): %s", iso_path.filename().string().c_str(),
+             static_cast<unsigned long long>(ec ? 0ull : isoBytes), reason.c_str());
+        return false;
+    }
+    const uint32_t poff = le32(toc, 8u + 8u * pit->second);
+    const uint32_t psz = le32(toc, 12u + 8u * pit->second);
+    uint8_t phdr[8]{};
+    if (psz < 16u || iso.read_file_bytes(*afsOpt, poff, phdr, 8u) != 8u) {
+        reason = "pl/pl00.dat unreadable (ISO truncated)";
+        LOGE("iso-check: FAILED on %s (%llu bytes): %s (off=0x%08X sz=%u)",
+             iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+             reason.c_str(), poff, psz);
+        return false;
+    }
+    const uint32_t pcnt = static_cast<uint32_t>(phdr[0]) | (static_cast<uint32_t>(phdr[1]) << 8) |
+                          (static_cast<uint32_t>(phdr[2]) << 16) | (static_cast<uint32_t>(phdr[3]) << 24);
+    const uint32_t pfirst = static_cast<uint32_t>(phdr[4]) | (static_cast<uint32_t>(phdr[5]) << 8) |
+                            (static_cast<uint32_t>(phdr[6]) << 16) | (static_cast<uint32_t>(phdr[7]) << 24);
+    if (pcnt == 0u || pcnt > 0x10000u || pfirst < 4u + 4u * pcnt || pfirst >= psz) {
+        reason = "pl/pl00.dat header corrupted";
+        LOGE("iso-check: FAILED on %s (%llu bytes): %s (cnt=0x%X first=0x%X off=0x%08X sz=%u)",
+             iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+             reason.c_str(), pcnt, pfirst, poff, psz);
+        return false;
+    }
+
+    // 2. Probe id/photo/orivia_tex013.tm2 (~996.0 MB in Redump _DATA.AFS) for valid TIM2 header
+    const auto oit = paths.find("id/photo/orivia_tex013.tm2");
+    if (oit != paths.end() && oit->second < afsCount) {
+        const uint32_t ooff = le32(toc, 8u + 8u * oit->second);
+        const uint32_t osz = le32(toc, 12u + 8u * oit->second);
+        uint8_t ohdr[8]{};
+        if (osz < 0x40u || iso.read_file_bytes(*afsOpt, ooff, ohdr, 8u) != 8u ||
+            std::memcmp(ohdr, "TIM2", 4) != 0) {
+            reason = "_DATA.AFS data corrupted (TIM2 mismatch)";
+            LOGE("iso-check: FAILED on %s (%llu bytes): %s (magic=%02X%02X%02X%02X off=0x%08X sz=%u)",
+                 iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+                 reason.c_str(), ohdr[0], ohdr[1], ohdr[2], ohdr[3], ooff, osz);
+            return false;
+        }
+    }
+
+    LOGR("iso-check: OK (%s, %llu bytes, pl00 cnt=%u)", iso_path.filename().string().c_str(),
+         static_cast<unsigned long long>(ec ? 0ull : isoBytes), pcnt);
+    return true;
 }
 
 #ifndef PS2RECOMP_ANDROID
@@ -238,4 +375,5 @@ const app::GameInfo app::kGame = {
 #endif
     .ui_active = screen_draw::active,
     .game_frame_count = gh_game_frame_count,
+    .validate_iso = validateGodHandIso,
 };
