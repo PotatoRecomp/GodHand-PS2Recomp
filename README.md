@@ -5,7 +5,7 @@ An unofficial native PC (Windows x64) and Android (ARM64) port of the PlayStatio
 This port was created using the [PS2 ELF Recomp](https://github.com/PotatoRecomp/PS2-ELFRecomp) SDK.
 
 > [!IMPORTANT]
-> This project is under active development. Gameplay, menus, FMVs, audio, and saves are functional, though minor graphical glitches, GS/SPU2 edge cases, and platform-specific bugs may still occur.
+> This project is under active development. Gameplay, menus, FMVs, audio, and saves are functional, though minor graphical glitches, GS/SPU2 edge cases, and platform-specific bugs may still occur. See [STATUS.md](STATUS.md) for the full compatibility and progress breakdown.
 
 > [!NOTE]
 > This project does not include any game assets. You must provide the files from your own legally acquired NTSC-U copy of the game (`.iso`, `.chd`, or `SLUS_215.03`) to install or build.
