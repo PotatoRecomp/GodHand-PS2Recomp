@@ -1,113 +1,119 @@
-# God Hand PS2 Recomp
+# God Hand - PS2 Recomp
 
-![Status: experimental](https://img.shields.io/badge/status-experimental-orange)
-![Platform: Windows x64 | Android arm64](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Android%20arm64-0078D6)
-![Renderer: Vulkan | Direct3D 12](https://img.shields.io/badge/renderer-Vulkan%20%7C%20Direct3D%2012-555555)
-![Disc: SLUS-21503 (US)](https://img.shields.io/badge/disc-SLUS--21503%20(US)-1f6feb)
-![Progress: later stages in testing](https://img.shields.io/badge/progress-later%20stages%20in%20testing-yellowgreen)
+An unofficial native PC (Windows x64) and Android (ARM64) port of the PlayStation 2 version of **God Hand**, with native 60 FPS support, widescreen, higher internal resolution scaling, customizable controls, custom patches, and other enhancements.
 
-An experimental Windows x64 and Android arm64 port of the US PlayStation 2 release of *God Hand* (`SLUS_215.03`). It uses [PS2-ELFRecomp](https://github.com/PotatoRecomp/PS2-ELFRecomp) to compile the game's executable locally.
+This port was created using the [PS2 ELF Recomp](https://github.com/PotatoRecomp/PS2-ELFRecomp) SDK.
 
-**You need your own US disc image and access to the private PotatoRecomp SDK.** This repository contains no ISO, extracted game executable, or precompiled game code.
+> [!IMPORTANT]
+> This project is under active development. Gameplay, menus, FMVs, audio, and saves are functional, though minor graphical glitches, GS/SPU2 edge cases, and platform-specific bugs may still occur.
 
-## Status
+> [!NOTE]
+> This project does not include any game assets. You must provide the files from your own legally acquired NTSC-U copy of the game (`.iso`, `.chd`, or `SLUS_215.03`) to install or build.
 
-![Status map: PS2 libraries replaced by this port, and how each PS2 part is handled](docs/status.svg)
+## Installation
 
-| Area | Status | Notes |
-|---|---|---|
-| Boot and main menu | ![works](https://img.shields.io/badge/-works-brightgreen) |  |
-| Clover intro movie | ![works](https://img.shields.io/badge/-works-brightgreen) | Plays from the disc with its ADX soundtrack. Press Start to skip. |
-| Stage 1, “The Beginning” | ![works](https://img.shields.io/badge/-works-brightgreen) | Movement, combat, saloon floor and lighting |
-| Later stages | ![partial](https://img.shields.io/badge/-partial-yellow) | Testers reach later stages, including the ship stage and its cutscenes. A cannon softlock there at 60 FPS is fixed but not yet retested. No full playthrough yet. |
-| Stage code (overlay modules) | ![works](https://img.shields.io/badge/-works-brightgreen) | Runs in an interpreter, with the 60 FPS and option patches applied |
-| Gamepad and keyboard | ![works](https://img.shields.io/badge/-works-brightgreen) |  |
-| Touch controls (Android) | ![works](https://img.shields.io/badge/-works-brightgreen) | Editable layout and opacity |
-| Save and load | ![works](https://img.shields.io/badge/-works-brightgreen) | PS2 memory card files (`.ps2`) can be imported and exported |
-| Music and character voices | ![works](https://img.shields.io/badge/-works-brightgreen) | Separate volume for music, sound effects and voices |
-| Sound effects | ![partial](https://img.shields.io/badge/-partial-yellow) | Most effects play. Some may be missing. |
-| Textures | ![partial](https://img.shields.io/badge/-partial-yellow) | The texture cache can fill up after about a minute of play and has to evict textures |
-| 60 FPS mode | ![partial](https://img.shields.io/badge/-partial-yellow) | Opt-in under OPTIONS > Gameplay. Scripted scenes can still run at 30 FPS. |
-| God Hand: Rearmed options | ![works](https://img.shields.io/badge/-works-brightgreen) | Camera and FOV presets, control styles, free camera, moveset presets, roulette and HUD options, ported to this SDK |
-| Cheats | ![works](https://img.shields.io/badge/-works-brightgreen) | Double God Hand, costumes, roulette timer and more |
-| Modded disc images | ![partial](https://img.shields.io/badge/-partial-yellow) | Functions the mod changes in the executable run in an interpreter. Mods that need their own engine code may not work. |
-| Vulkan | ![works](https://img.shields.io/badge/-works-brightgreen) | Windows (Intel UHD, checked with the validation layers) and Android |
-| Direct3D 12 | ![works](https://img.shields.io/badge/-works-brightgreen) | Intel UHD Graphics and a GeForce MX350 |
-| Direct3D 11 | ![untested](https://img.shields.io/badge/-untested-lightgrey) |  |
-| Android on Mali and PowerVR | ![works](https://img.shields.io/badge/-works-brightgreen) | Redmi 13C (Mali-G52) is the main test phone |
-| Android on Adreno | ![partial](https://img.shields.io/badge/-partial-yellow) | Qualcomm's own driver hung the GPU, so it now gets a safer, slower profile. Turnip drivers run normally. |
-| In-game bug reports (Android) | ![works](https://img.shields.io/badge/-works-brightgreen) | Report a Bug in the side menu uploads logs, settings and a screenshot |
-| Other disc regions | ![unsupported](https://img.shields.io/badge/-unsupported-red) | Unsupported |
+Prebuilt releases are available on the [Releases page](https://github.com/PotatoRecomp/GodHand-PS2Recomp/releases/tag/v1.0.0).
 
-Gameplay defaults to 30 FPS. Android builds use profile-guided optimization when a local profile is present.
+### Windows
+- Extract `GodHand-PC-v1.0.0.zip` and put your NTSC-U game `.iso`, `.chd`, or `SLUS_215.03` in the `assets` folder beside `GodHand.exe`.
+- Run `GodHand.exe`. The first start compiles `GodHand.dll` locally for your PC; this only happens once.
+- Settings can be adjusted at any time through the Settings overlay, opened with <kbd>F10</kbd> by default, or in `settings.toml` beside the exe.
 
-## Build on Windows
+### Android
+- Install the APK (`GodHand-v1.0.0.apk`) and grant **All Files Access** on first launch.
+- Use the in-app **Import Game** button, or place your NTSC-U game `.iso` or `.chd` directly inside `/storage/emulated/0/GodHand/`.
+- Open the side menu via the on-screen menu button (or use the in-game **OPTIONS** menu) to configure graphics, controls, audio, gameplay, cheats, patches, and system/language settings.
 
-Install Git, Visual Studio 2022 or Build Tools with **Desktop development with C++** and a Windows SDK, LLVM for Windows (`clang`, `clang++`, `lld-link`), CMake 3.25 or newer, and Ninja. Install 7-Zip and put `7z.exe` on `PATH` if you want the build script to extract the game executable. The first build downloads dependencies, including SDL and FFmpeg.
+## Features
 
-### 1. Prepare the source
+### Display
+- **Display Mode** - Switch between Fullscreen, Borderless, and Windowed on Windows.
+- **Widescreen Support** - Multiple aspect ratio presets (including 16:9 and full-screen widescreen) with widescreen HUD layout and 4:3 preservation for menus and movies.
+- **Resolution Scale** - Higher internal PS2 resolution scaling on Windows and configurable render percentage with optional Dynamic Resolution on Android.
+- **V-Sync, Frame Skip & Frame Rate Cap** - Toggle V-Sync, frame skip, and configurable FPS cap.
+- **Debug Overlay** - `Off`, `Minimal` (FPS/VPS/Speed bar), or `Full` (frametime graph, VRAM, primitives, EE/GS/VU/GPU breakdown, and device info).
 
-Run these commands in PowerShell. The SDK revision matters: `sdk.patch` contains the runtime and recompiler changes this port needs. Apply it once to a clean SDK checkout.
+### Graphics
+- **Multiple Backends** - Native Direct3D 12 and Vulkan hardware GS renderers on Windows, and Vulkan on Android (with persistent `VkPipelineCache` and PGO-optimized ARM64 builds).
+- **Anti-Aliasing** - `Off`, `FXAA`, `SMAA`, `MSAA 2x`, `MSAA 4x`, `MSAA 2x + FXAA`, and `MSAA 4x + SMAA`.
+- **Scaling Filter (AMD FidelityFX)** - `Nearest`, `Bilinear`, `CAS` (Contrast Adaptive Sharpening), and `FSR 1` (EASU + RCAS).
+- **Smoke & Dust Filter** - `Full`, `Reduced`, or `Off` to trim heavy smoke particles, distortion, and multi-pass radial blur bandwidth on low-end mobile GPUs.
+- **Custom Vulkan Drivers (Android)** - Install and switch custom AdrenoTools Vulkan driver `.zip` packages on Qualcomm Adreno devices.
 
-```powershell
-git clone https://github.com/PotatoRecomp/GodHand-PS2Recomp.git
-cd GodHand-PS2Recomp
-git clone https://github.com/PotatoRecomp/PS2-ELFRecomp.git sdk
-git -C sdk switch --detach 209ffe9f818f7fa11c426aad05014d0826a7947c
-git -C sdk apply --index ../sdk.patch
-mkdir assets
-```
+### Gameplay & Options
+- **Native 60 FPS Mode** - Opt-in 60 FPS gameplay with adaptive pacing (plus 30 FPS mode for low-end devices).
+- **S / E / X / Y Style Switcher & Presets** - Switch between moveset presets in-game and configure them under `OPTIONS > PRESETS`.
+- **Camera & Controls** - Modern Controls, Free Camera, Camera/FOV presets, Strafing Tiger, Radar Glow, Sprint Traversal, Buck Breaker, Punish Fit, NPC Poses, Modern Roulette Bar, and D-Pad Up/Down God Reel selection.
+- **Cheats** - Live toggles for Costume switcher (Original / Devil Hand / Karate / Carnival), Double God Hand, Free God Hand, God Mode, Invincible, All Reels, All Techniques, and Roulette Timer (`Default` / `2x` / `3x` / `Unlimited`).
+- **Custom User Patches (`.pnach`)** - Add, import, organize by category, and toggle custom `patch=1,EE,...` patches live without restarting across Windows, Android Settings, and in-game `OPTIONS > PATCHES`.
+- **In-Game Options Menu** - Integrated directly inside God Hand's native `OPTIONS` menu on both Windows and Android.
 
-### 2. Add the disc image
+### Audio and Video
+- **Native Audio Mixing** - 48 kHz stereo mixer via XAudio2 (Windows) and SDL3 (Android) with separate volume sliders for music, sound effects, and voices.
+- **MPEG FMV Playback** - Full Sofdec movie playback with ADX audio.
 
-Place one US ISO in `assets/`, for example `assets/GodHand.iso`. Keep it there for gameplay. If you don't have `7z` on `PATH`, extract `SLUS_215.03` from the disc into the same directory yourself.
+### Textures and Modding
+- **Custom Textures & Dumping** - Supports custom texture replacement and texture dumping/snapshots.
+- **USA Mod ISO Support** - Automatically detects modified functions in NTSC-U (`SLUS_215.03`) modded disc images.
 
-`build.bat` checks the SHA-256 of **the extracted executable**, not the ISO:
+### Input
+- **Controller** - SDL3 support for Xbox, PlayStation, and Switch controllers with rumble.
+- **Keyboard** - Rebindable keyboard controls configured through the Settings overlay (<kbd>F10</kbd>).
+- **Android Touch Controls** - Customizable on-screen touch controls with adjustable layout, scale, and opacity.
 
-```text
-1742f95bef65bdb2aa57b7a77df4ac7619a092e9646e1ea325bc32ec8a64f3cd
-```
+### General
+- **Persistent Saves (`.ps2`)** - Memory card saves automatically to `memcards/mc0/` (Windows) and `/storage/emulated/0/GodHand/mc0/` (Android), with `.ps2` memory card import and export.
+- **Language (Android)** - English and Indonesian UI localization (`Auto`, `English`, `Indonesia`) selectable from the **System** tab.
+- **Auto-Updater (Android)** - Built-in GitHub Releases update check under `Settings > System > Check for Updates`.
+- **In-App Bug Reporter (Android)** - `Settings > System > Report a Bug` attaches logs, settings, and a screenshot automatically (no saves or game files).
+- **Pause On Focus Loss** - Pauses the game and audio when the window loses focus.
 
-### 3. Compile and run
+## System Requirements
 
-```powershell
-.\build.bat
-```
+### Windows (Minimum)
+- **OS**: Windows 10 64-bit
+- **CPU**: 64-bit x86-64 processor with SSE2 support
+- **GPU**: Direct3D 12 or Vulkan 1.1 capable GPU
+- **Memory**: 4 GB RAM
+- **Storage**: 5 GB for the game disc image, compiled code, and saves
 
-Choose `Y` when the build finishes, or run `.\out\build\release\GodHand.exe` later. Keep `GodHand.dll` and the other runtime DLLs beside the executable. For a debug build, run `.\build.bat debug`.
+### Android (Minimum)
+- **OS**: Android 10+ (ARM64 `arm64-v8a`)
+- **GPU**: Vulkan 1.1+ capable GPU (Vulkan 1.3+ recommended)
+- **Storage**: 5 GB free space for the game disc image and saves
 
-## Experimental 60 FPS
+## Building
 
-Run this in PowerShell from the project root:
+### Windows
+1. Place the `PS2-ELFRecomp` SDK beside this repository (`../PS2-ELFRecomp`) or inside it as `sdk/`.
+2. Put your NTSC-U game `.iso`, `.chd`, or `SLUS_215.03` in the `assets/` folder.
+3. Install Visual Studio 2022+ with **Desktop development with C++**, **C++ Clang tools for Windows** (or LLVM for Windows), and **C++ CMake tools for Windows** (plus Ninja).
+4. Run `build_pc.bat` (or `build_pc.bat debug` for a debug build).
 
-```powershell
-$env:PS2_GODHAND_60FPS = '1'
-.\out\build\release\GodHand.exe
-```
+### Android
+1. Ensure the recompiled C++ sources are generated (`generated/game/`) and JDK 17/21, the Android SDK/NDK, and Gradle are configured.
+2. From the repository root, run:
+   ```bat
+   build_android.bat v1.0.0
+   ```
+3. The APK is output to `android/app/build/outputs/apk/release/app-release.apk`.
 
-Keep the frame cap at 60. This selects the game's half-step animation mode rather than doubling the guest clock. Scripted scenes can still run at 30 FPS. If combat slows down, try 1× resolution or remove the variable with `Remove-Item Env:PS2_GODHAND_60FPS` and relaunch. A 60 FPS target does not guarantee sustained 60 FPS.
+## Community & Support
 
-## Controls and saves
-
-Use a gamepad or keyboard. The default keyboard bindings include **Enter** for Start, **WASD** for movement, **C** for Square, and **V** for Triangle. The game uses PlayStation button prompts.
-
-In SAVE, select a slot, confirm with Cross or Circle, then move from **No** to **Yes** and confirm again. Wait for “Save completed.” Triangle cancels. If an older build left a zero-byte slot, save again. A zero-byte file contains no progress to recover.
-
-The release build stores the virtual memory card in `out/build/release/memcards/mc0/`. Back up this directory before removing `out/` or switching builds.
-
-## Report a problem
-
-[Open an issue](https://github.com/PotatoRecomp/GodHand-PS2Recomp/issues) with the stage, steps to reproduce, GPU, graphics backend, and relevant lines from `out/build/release/logs/godhand.log`. For rendering problems, include the camera angle and a screenshot. Remove personal paths from logs and keep disc images, extracted files, and generated game code out of reports and pull requests.
+- **Donate / Support**: https://sociabuzz.com/chizuui/tribe
+- **Discord (Potato Recomp)**: https://discord.gg/QUMGWeJDbr
+- **Telegram Chat**: https://t.me/indonesiarecompcomunity
+- **Telegram Channel**: https://t.me/potatorecomp
 
 ## Credits
 
-- [God Hand: Rearmed](https://github.com/God-Hand-Rearmed/God-Hand-Rearmed) by K and contributors (GPL-3.0): the 60 FPS fixes (`src/fps60`, generated by `tools/fps60_port.py`), the OPTIONS screen's layout, text and painted titles (`src/options`, `resources/options`), the widescreen camera (`src/widescreen`), and the gameplay, camera, control, roulette, HUD and cheat options (`src/gameplay`, `src/cheats`). Rewritten onto this project's own SDK; no PCSX2 code is used.
-- [Chizuui's God Hand: Rearmed fork](https://github.com/Chizuui/God-Hand-Rearmed/tree/android-sdl) (`android-sdl` branch): the earlier Android version of Rearmed, which this port's Android features and its bug report server came from.
-- The "Widescreen 16:9" PCSX2 patch for SLUS-21503 by nemesis2000 and Arapapa, and the [godhand60fps](https://github.com/DevSeville/godhand60fps) patch: the addresses the widescreen and 60 FPS work started from.
-- Fonts: Archivo Narrow (SIL OFL) and DejaVu Sans; button prompts by Xelu (CC0). Their licences are in `resources/`.
+- [God Hand: Rearmed](https://github.com/God-Hand-Rearmed/God-Hand-Rearmed) by K and contributors (GPL-3.0): 60 FPS fixes, OPTIONS screen layout/assets, widescreen camera, and gameplay/camera/control/preset/roulette/HUD/cheat options.
+- [Chizuui's God Hand: Rearmed fork](https://github.com/Chizuui/God-Hand-Rearmed/tree/android-sdl): earlier Android work and bug report server.
+- Widescreen and 60 FPS research by nemesis2000, Arapapa, and DevSeville (`godhand60fps`).
+- Fonts: Archivo Narrow (SIL OFL) and DejaVu Sans; button prompts by Xelu (CC0).
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). The SDK under `sdk/` keeps its own licence.
+GPL-3.0, see [LICENSE](LICENSE). The SDK under `sdk/` keeps its own license.
 
 This is an unofficial project, unaffiliated with Capcom or Clover Studio.
