@@ -112,8 +112,9 @@ bool tutorialUp(const uint8_t* rdram) {
     return state > 0 && state < 5;
 }
 
-bool petitDevilFade(const uint8_t* rdram, uint32_t caller) { // r040's code: jal cIDBase_trans, a0 = this + 0x10
-    return caller == kPetitDevilFade && read32(rdram, 0x7995C8u) == 0x0C0AAB0Au && read32(rdram, 0x7995CCu) == 0x26040010u;
+bool petitDevilFade(const uint8_t* rdram, uint32_t caller) { // r040's code (relocatable .rel): jal cIDBase_trans, a0 = this + 0x10
+    if (caller < 0x400008u || caller >= kRamSize || (caller & 3u) != 0u) return false;
+    return read32(rdram, caller - 8u) == 0x0C0AAB0Au && read32(rdram, caller - 4u) == 0x26040010u;
 }
 
 uint32_t entryAt(const uint8_t* rdram, uint32_t layout, uint32_t index) {
@@ -278,7 +279,12 @@ void setRegion(const uint8_t* rdram, uint32_t key) {
     g_region = Region::Forced;
     g_lastEntry = Context{};
     const float width = screenWidth(rdram);
-    g_ctx = g_regionCtx = Context{true, key, anchorFor(key, 0.5f * width, width)};
+    float anchor = anchorFor(key, 0.5f * width, width);
+    if (key == kPlayerBar) {
+        // Always pin the bottom-left player bar to the left edge so level-up flash quads never snap it to center.
+        anchor = (g_edgeShare > 0.0f) ? (0.5f * width * (1.0f - g_edgeShare)) : (0.5f * width);
+    }
+    g_ctx = g_regionCtx = Context{true, key, anchor};
 }
 void placeStyleGlyph(uint8_t* rdram, uint32_t at) {
     if (!g_inIdTrans) return;

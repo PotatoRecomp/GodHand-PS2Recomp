@@ -112,10 +112,11 @@ constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info, uint32_
     }
 
     // Demon Spawn (EST[58]) spawns dense additive flame/smoke clouds (blend=1, tex_id=0/52) that bypass
-    // non-additive smoke filtering. Thin them deterministically so the flames stay visible at much lower overdraw.
-    if (isAdditiveSmokeCloud(info)) {
+    // non-additive smoke filtering. Only thin them during an active particle burst (>32 particles/frame)
+    // so sparse additive sprites like the sky sun/lens-flare never flicker.
+    if (isAdditiveSmokeCloud(info) && burst_count > 32u) {
         if (mode >= 2u) {
-            return (info.slot_index & 3u) != 0u; // Off: keep 25% of additive flame clouds
+            return (info.slot_index & 3u) != 0u; // Off: keep 25% of additive flame clouds during bursts
         }
         return (info.slot_index & 1u) != 0u;     // Reduced: keep 50%
     }
