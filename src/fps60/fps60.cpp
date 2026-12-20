@@ -417,10 +417,17 @@ EE_MID_HOOK(gh_fps60_emitter_sync_acc) {
 // Frame 0 and inside the EST fade-out window (age_i > fs && age_i >= fs + fh), scale Pass 0's distance falloff ($f0)
 // by dA (esp+0x1B4) so 60 FPS temporal accumulation matches 30 FPS without dimming initial impact or hold frames.
 EE_MID_HOOK(gh_fps60_esp07_feedback) {
-    if (!kamite::g_fps60 || ctx.gpr[23].u64[0] != 0ull) return;
+    if (!kamite::g_fps60) return;
     const uint32_t esp = ctx.gpr[20].u32[0];
     if (esp < 0x100000u || esp > PS2_RDRAM_SIZE - 0x300u) return;
     if (ctx.rdram[esp + 583u] != 1u) return;
+    const float falloff = std::bit_cast<float>(ctx.fpr[0]);
+    if (!std::isfinite(falloff)) return;
+    if (ctx.gpr[23].u64[0] != 0ull) {
+        // Pass 1+: halve extra additive zoom-blur pass gain at 60 FPS to prevent whiteout.
+        ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * 0.50f);
+        return;
+    }
     float age = 0.0f;
     int16_t age_i = 0;
     std::memcpy(&age, ctx.rdram + esp + 564u, sizeof(age));
@@ -433,18 +440,15 @@ EE_MID_HOOK(gh_fps60_esp07_feedback) {
     std::memcpy(&fs, ctx.rdram + est + 704u, sizeof(fs));
     std::memcpy(&fh, ctx.rdram + est + 708u, sizeof(fh));
     const uint64_t uage = static_cast<uint64_t>(static_cast<uint32_t>(age_i));
-    float scale = 0.65f; // fade-in / hold / dA>=1: tame 60 Hz double-feedback without dimming Frame 0
+    float scale = 0.42f; // fade-in / hold / dA>=1: tame 60 Hz double-feedback so Demon Spawn / Ulti never whiteouts
     if (uage > fs && uage >= static_cast<uint64_t>(fs) + static_cast<uint64_t>(fh)) {
         float dA = 0.0f;
         std::memcpy(&dA, ctx.rdram + esp + 436u, sizeof(dA));
         if (std::isfinite(dA) && dA > 0.0f && dA < 1.0f) {
-            scale = dA;
+            scale = std::min(scale, dA * 0.65f);
         }
     }
-    const float falloff = std::bit_cast<float>(ctx.fpr[0]);
-    if (std::isfinite(falloff)) {
-        ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * scale);
-    }
+    ctx.fpr[0] = std::bit_cast<uint32_t>(falloff * scale);
 }
 
 // Scripted waits (cTaskWork::sleep at 0x002D5AA0, `sh a1, 0xE(a0)` at 0x002D5AAC, SLUS_215.03):

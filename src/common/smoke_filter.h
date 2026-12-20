@@ -94,8 +94,16 @@ constexpr bool isSmokeOrDustParticle(const EspDrawInfo& info) noexcept {
     return isCoreSmokeTexture(info.tex_id);
 }
 
+constexpr bool isAdditiveSmokeCloud(const EspDrawInfo& info) noexcept {
+    if (!info.has_est) return false;
+    if (!isSmokeCandidateClass(info.esp_id)) return false;
+    if (info.tex_type != 0) return false;
+    if (info.blend_id != 1u) return false;
+    return isCoreSmokeTexture(info.tex_id);
+}
+
 // Pure decision predicate for TransEsp__Fv (0x002FB474).
-constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info) noexcept {
+constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info, uint32_t burst_count = 0u) noexcept {
     if (mode == 0u) return false; // Full (vanilla)
 
     // esp18 samples the live framebuffer (TEX0 = draw buffer), triggering a mid-frame render-pass break & copy.
@@ -103,16 +111,33 @@ constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info) noexcep
         return true;
     }
 
-    if (!isSmokeOrDustParticle(info)) {
-        return false;
+    // Demon Spawn (EST[58]) spawns dense additive flame/smoke clouds (blend=1, tex_id=0/52) that bypass
+    // non-additive smoke filtering. Thin them deterministically so the flames stay visible at much lower overdraw.
+    if (isAdditiveSmokeCloud(info)) {
+        if (mode >= 2u) {
+            return (info.slot_index & 3u) != 0u; // Off: keep 25% of additive flame clouds
+        }
+        return (info.slot_index & 1u) != 0u;     // Reduced: keep 50%
     }
 
-    if (mode >= 2u) {
-        return true; // Off
+    if (isSmokeOrDustParticle(info)) {
+        if (mode >= 2u) {
+            return true; // Off
+        }
+        // Mode 1 (Reduced): drop half of smoke/dust particles deterministically by pool slot (no flicker).
+        return (info.slot_index & 1u) != 0u;
     }
 
-    // Mode 1 (Reduced): drop half of smoke/dust particles deterministically by pool slot (no flicker).
-    return (info.slot_index & 1u) != 0u;
+    // Heavy particle-storm limiter (e.g. Demon Spawn EST[58] 33-emitter bursts): once a frame already
+    // drew >64 (Reduced) or >32 (Off) billboard/ribbon particles, deterministically thin excess by 50%.
+    if (isSmokeCandidateClass(info.esp_id)) {
+        const uint32_t limit = (mode >= 2u) ? 32u : 64u;
+        if (burst_count > limit && (info.slot_index & 1u) != 0u) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 } // namespace gh_smoke

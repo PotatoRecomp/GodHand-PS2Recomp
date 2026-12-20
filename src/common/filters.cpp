@@ -25,20 +25,45 @@ EE_MID_HOOK_BOOL(gh_filter_esp_draw) {
     //   $a1 (gpr[5])  = espWork*
     //   $s0 (gpr[16]) = pool slot index (0..1023)
     // Returning false executes the original `lw $v1, 44($v0)`; returning true keeps the overridden $v1.
-    const uint32_t mode = gh_smoke_effects;
-    if (mode == 0u) {
-        return false;
-    }
-
     const uint32_t work = ctx.gpr[5].u32[0];
     if (!isValidGuestPtr(work, 1024u)) {
         return false;
     }
 
+    const uint32_t slot = ctx.gpr[16].u32[0];
+    static uint32_t s_last_slot = 0xFFFFFFFFu;
+    static uint32_t s_esp07_this_frame = 0u;
+    static uint32_t s_particle_this_frame = 0u;
+    if (slot <= s_last_slot) {
+        s_esp07_this_frame = 0u;
+        s_particle_this_frame = 0u;
+    }
+    s_last_slot = slot;
+
     gh_smoke::EspDrawInfo info{};
     info.esp_id = ctx.rdram[work + gh_smoke::kEspOffId];
     info.blend_id = ctx.rdram[work + gh_smoke::kEspOffBlendId];
-    info.slot_index = ctx.gpr[16].u32[0];
+    info.slot_index = slot;
+
+    // Demon Spawn (EST[58]) fires up to 4 overlapping esp07 radial zoom-blurs in the same frame.
+    // Running 2nd..4th full-screen esp07s on top of each other compounds additive brightness to
+    // solid white and multiplies 0x0E00 <-> 0x3C00 render-pass switches by 4x on mobile tile GPUs.
+    if (info.esp_id == 7u) {
+        ++s_esp07_this_frame;
+        if (s_esp07_this_frame > 1u) {
+            ctx.gpr[3].s64[0] = static_cast<int64_t>(static_cast<int32_t>(gh_smoke::kNoopEspDrawVa));
+            return true;
+        }
+    }
+
+    const uint32_t mode = gh_smoke_effects;
+    if (mode == 0u) {
+        return false;
+    }
+
+    if (gh_smoke::isSmokeCandidateClass(info.esp_id)) {
+        ++s_particle_this_frame;
+    }
 
     uint32_t est = 0u;
     std::memcpy(&est, ctx.rdram + work + gh_smoke::kEspOffEst, 4);
@@ -48,7 +73,7 @@ EE_MID_HOOK_BOOL(gh_filter_esp_draw) {
         info.tex_id = ctx.rdram[est + gh_smoke::kEstOffTexId];
     }
 
-    if (!gh_smoke::shouldSkipEspDraw(mode, info)) {
+    if (!gh_smoke::shouldSkipEspDraw(mode, info, s_particle_this_frame)) {
         return false;
     }
 
@@ -59,12 +84,9 @@ EE_MID_HOOK_BOOL(gh_filter_esp_draw) {
 EE_MID_HOOK(gh_esp07_cap_passes) {
     // Runs at 0x002E9DC4 inside sub_002E9D48 (esp07 radial zoom-blur, SLUS_215.03), right after
     // `addiu $s7, $v0, -1` and before `bltz $s7, L_002ea74c`. Each extra pass ping-pongs
-    // 0x0E00 <-> 0x3C00 (2 render-pass switches per pass), choking mobile tile GPUs during
-    // multi-esp07 bursts (e.g. Demon Spawn EST[58] with 4 esp07s = up to 34 RP switches/frame)
-    // and compounding additive brightness by (1 + a)^(iters - 1).
-    const uint32_t mode = gh_smoke_effects;
-    if (mode == 0u) return;
-    const int32_t max_last_idx = (mode >= 2u) ? 0 : 1; // Off: 1 pass (0 copies), Reduced: <=2 passes
+    // 0x0E00 <-> 0x3C00 (2 render-pass switches per pass) and compounds additive brightness.
+    // Reduced/Off: 1 pass (0 RT copies); Full: <=2 passes (1 RT copy).
+    const int32_t max_last_idx = (gh_smoke_effects >= 1u) ? 0 : 1;
     if (ctx.gpr[23].s32[0] > max_last_idx) {
         ctx.gpr[23].s64[0] = static_cast<int64_t>(max_last_idx);
     }
