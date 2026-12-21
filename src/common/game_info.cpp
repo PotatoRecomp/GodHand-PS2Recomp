@@ -163,19 +163,28 @@ static bool validateGodHandIso(ps2::host::Iso9660Reader& iso,
         return false;
     }
 
-    // 2. Probe id/photo/orivia_tex013.tm2 (~996.0 MB in Redump _DATA.AFS) for valid TIM2 header
-    const auto oit = paths.find("id/photo/orivia_tex013.tm2");
-    if (oit != paths.end() && oit->second < afsCount) {
-        const uint32_t ooff = le32(toc, 8u + 8u * oit->second);
-        const uint32_t osz = le32(toc, 12u + 8u * oit->second);
-        uint8_t ohdr[8]{};
-        if (osz < 0x40u || iso.read_file_bytes(*afsOpt, ooff, ohdr, 8u) != 8u ||
-            std::memcmp(ohdr, "TIM2", 4) != 0) {
-            reason = "_DATA.AFS data corrupted (TIM2 mismatch)";
-            LOGE("iso-check: FAILED on %s (%llu bytes): %s (magic=%02X%02X%02X%02X off=0x%08X sz=%u)",
-                 iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
-                 reason.c_str(), ohdr[0], ohdr[1], ohdr[2], ohdr[3], ooff, osz);
-            return false;
+    // 2. Probe all 5 preset Olivia TIM2 photos (~996 MB in Redump _DATA.AFS) to catch partial corruption
+    static constexpr const char* kOliviaPhotos[] = {
+        "id/photo/orivia_tex001.tm2",
+        "id/photo/orivia_tex013.tm2",
+        "id/photo/orivia_tex015.tm2",
+        "id/photo/orivia_tex017.tm2",
+        "id/photo/orivia_tex018.tm2",
+    };
+    for (const char* photoPath : kOliviaPhotos) {
+        const auto oit = paths.find(photoPath);
+        if (oit != paths.end() && oit->second < afsCount) {
+            const uint32_t ooff = le32(toc, 8u + 8u * oit->second);
+            const uint32_t osz = le32(toc, 12u + 8u * oit->second);
+            uint8_t ohdr[8]{};
+            if (osz < 0x40u || iso.read_file_bytes(*afsOpt, ooff, ohdr, 8u) != 8u ||
+                std::memcmp(ohdr, "TIM2", 4) != 0) {
+                reason = std::string("_DATA.AFS data corrupted (") + photoPath + " TIM2 mismatch)";
+                LOGE("iso-check: FAILED on %s (%llu bytes): %s (magic=%02X%02X%02X%02X off=0x%08X sz=%u)",
+                     iso_path.filename().string().c_str(), static_cast<unsigned long long>(ec ? 0ull : isoBytes),
+                     reason.c_str(), ohdr[0], ohdr[1], ohdr[2], ohdr[3], ooff, osz);
+                return false;
+            }
         }
     }
 

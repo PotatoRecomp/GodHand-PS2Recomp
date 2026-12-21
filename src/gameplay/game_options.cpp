@@ -71,7 +71,6 @@ void wrF(uint8_t* ram, uint32_t a, float v) { std::memcpy(ram + (a & kRamMask), 
 
 // ---- r020 overlay predicates ------------------------------------------------------------------------------------
 bool skipIntroEnabled() { return gh_skip_intro; }
-bool unlockHardEnabled() { return gh_unlock_hard; }
 
 // ---- Cunt Punter ------------------------------------------------------------------------------------------------
 bool ballBusterWoman(uint32_t emNo) {
@@ -387,19 +386,26 @@ void gh_punter_plate_frame(uint8_t* rdram) {
 }
 
 // SNR2 overlay patches for r020 (size 0x4428): SkipIntro (3 sites) + UnlockHard (4 sites).
+// Latch UnlockHard when r020 loads so the constructor sites (+0x004B0, +0x028A4, which choose between
+// layout entries 11/12/13 and 38/39/40 and hide the unused set once) always agree with the per-frame
+// selector sites (+0x021DC, +0x022F4). Toggling UnlockHard mid-title otherwise exposes entry 13 on top of EASY.
+static bool g_r020UnlockHard = false;
+static bool r020UnlockHardEnabled() { return g_r020UnlockHard; }
+
 std::vector<OptOverlayPatch> gh_overlay_opt_patches(const uint8_t* rdram, uint32_t base, uint32_t size) {
     if (size != 0x4428u) return {};
     // Sanity-check known r020 instruction word at +0x00944 (addiu v0, v0, -1 = 0x2442FFFF, verified in modules.inc).
     uint32_t probe = 0u;
     std::memcpy(&probe, rdram + base + 0x00944u, 4);
     if (probe != 0x2442FFFFu) return {};
-    LOGR("options: r020 at %08x hooked (SkipIntro / UnlockHard)", base);
+    g_r020UnlockHard = gh_unlock_hard;
+    LOGR("options: r020 at %08x hooked (SkipIntro / UnlockHard=%d)", base, g_r020UnlockHard ? 1 : 0);
     return {
         // UnlockHard (r020.toml, base 0x799080):
-        {base + 0x004B0u, 0x00031025u, &unlockHardEnabled},
-        {base + 0x021DCu, 0x00061025u, &unlockHardEnabled},
-        {base + 0x022F4u, 0x00031025u, &unlockHardEnabled},
-        {base + 0x028A4u, 0x00041825u, &unlockHardEnabled},
+        {base + 0x004B0u, 0x00031025u, &r020UnlockHardEnabled},
+        {base + 0x021DCu, 0x00061025u, &r020UnlockHardEnabled},
+        {base + 0x022F4u, 0x00031025u, &r020UnlockHardEnabled},
+        {base + 0x028A4u, 0x00041825u, &r020UnlockHardEnabled},
         // SkipIntro (r020.toml, base 0x799080):
         {base + 0x00524u, 0x34020800u, &skipIntroEnabled},
         {base + 0x008F0u, 0x34020800u, &skipIntroEnabled},

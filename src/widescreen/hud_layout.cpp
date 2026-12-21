@@ -253,6 +253,9 @@ void narrowVertices(const uint8_t* rdram, uint8_t* v, int n, bool withOffset) {
         if (g_inIdTrans) gh_roulette_bar::onPlaced(g_curLayout, g_entry, x0, x1);
         return;
     }
+    // Off-screen quads (e.g. dead boss portraits slid left of x=0) must stay off-screen instead of being
+    // pulled back onto the visible area when narrowing toward the centre (4:3 HUD Layout).
+    if (x1 <= 0.0f || x0 >= width) return;
     // Drawn from the screen's edge (the low-health red corners): stays stretched with it; not the boss portraits.
     if ((x0 <= 1.0f || x1 >= width - 1.0f) && !(g_inIdTrans && isBossBarCaller(g_idCaller))) return;
     float anchor = 0.5f * width; // everything outside a group: the PS2's 4:3 layout, in the middle
