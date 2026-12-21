@@ -41,8 +41,9 @@ final class AppUpdater {
     private static final String PREF_CACHED_TAG = "cached_apk_tag";
     private static final String PREF_CACHED_SIZE = "cached_apk_size";
 
-    private static final long AUTO_CHECK_INTERVAL_MS = 10L * 60L * 1000L; // 10 minutes
-    private static final long STARTUP_DELAY_MS = 2500L;
+    private static final long STARTUP_DELAY_MS = 1800L;
+    private static final long DIALOG_RETRY_DELAY_MS = 1500L;
+    private static final int MAX_DIALOG_RETRIES = 20;
     private static final long STALE_APK_AGE_MS = 24L * 60L * 60L * 1000L;
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 12000;
@@ -56,6 +57,8 @@ final class AppUpdater {
     private static final AtomicBoolean pendingInstallAfterPerm = new AtomicBoolean(false);
     private static volatile String dismissedTagThisSession = null;
     private static volatile ReleaseInfo pendingInstallRelease = null;
+    private static volatile ReleaseInfo pendingStartupUpdate = null;
+    private static volatile String pendingStartupCurrentTag = null;
 
     static final class ReleaseInfo {
         final String tagName;
@@ -109,18 +112,11 @@ final class AppUpdater {
 
         cleanupStaleCachedApk(activity, currentTag);
 
-        SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        long now = System.currentTimeMillis();
-        long last = prefs.getLong(PREF_LAST_AUTO_CHECK_MS, 0L);
-        if (now - last < AUTO_CHECK_INTERVAL_MS) {
-            return;
-        }
-
         View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
         if (decor == null) return;
         decor.postDelayed(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
-            if (UiDialog.hasActive() || downloadInFlight.get()) return;
+            if (downloadInFlight.get()) return;
             runCheck(activity, repo, currentTag, false);
         }, STARTUP_DELAY_MS);
     }
@@ -158,7 +154,33 @@ final class AppUpdater {
             };
             if (decor != null) decor.postDelayed(launch, 250L);
             else activity.runOnUiThread(launch);
+            return;
         }
+        tryShowPendingStartupUpdate(activity, 0);
+    }
+
+    private static void tryShowPendingStartupUpdate(GameActivity activity, int attempt) {
+        ReleaseInfo info = pendingStartupUpdate;
+        String curTag = pendingStartupCurrentTag;
+        if (info == null || curTag == null) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (downloadInFlight.get() || info.tagName.equalsIgnoreCase(dismissedTagThisSession)) {
+            pendingStartupUpdate = null;
+            pendingStartupCurrentTag = null;
+            return;
+        }
+        if (UiDialog.hasActive()) {
+            if (attempt < MAX_DIALOG_RETRIES) {
+                View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+                if (decor != null) {
+                    decor.postDelayed(() -> tryShowPendingStartupUpdate(activity, attempt + 1), DIALOG_RETRY_DELAY_MS);
+                }
+            }
+            return;
+        }
+        pendingStartupUpdate = null;
+        pendingStartupCurrentTag = null;
+        showUpdateDialog(activity, curTag, info);
     }
 
     private static void runCheck(GameActivity activity, String repo, String currentTag, boolean interactive) {
@@ -211,7 +233,12 @@ final class AppUpdater {
                     if (compareTags(info.tagName, currentTag) > 0) {
                         if (!interactive) {
                             if (info.tagName.equalsIgnoreCase(dismissedTagThisSession)) return;
-                            if (UiDialog.hasActive()) return;
+                            if (UiDialog.hasActive()) {
+                                pendingStartupUpdate = info;
+                                pendingStartupCurrentTag = currentTag;
+                                tryShowPendingStartupUpdate(activity, 0);
+                                return;
+                            }
                         }
                         showUpdateDialog(activity, currentTag, info);
                     } else if (interactive) {

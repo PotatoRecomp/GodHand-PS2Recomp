@@ -64,7 +64,7 @@ try {
 } catch (Exception ignored) {}
 
 // Embedded release tag for the GitHub Releases auto-updater (AppUpdater.java).
-// Override per build with -PreleaseTag=v8 or tag HEAD in git before building.
+// Override per build with -PreleaseTag=v1.0.3 or tag HEAD in git before building.
 def releaseTag = project.findProperty("releaseTag")?.toString()?.trim()
 if (!releaseTag) {
     try {
@@ -72,7 +72,12 @@ if (!releaseTag) {
     } catch (Exception ignored) {}
 }
 if (!releaseTag) {
-    releaseTag = "v7"
+    try {
+        releaseTag = ["git", "-C", gameRoot.absolutePath, "describe", "--tags", "--abbrev=0"].execute().text.trim()
+    } catch (Exception ignored) {}
+}
+if (!releaseTag) {
+    releaseTag = "v1.0.3"
 }
 
 // PGO: USE by default with the local profile (out/pgo/godhand.profdata, kept out of git: it is made from the
@@ -111,7 +116,7 @@ android {
         applicationId "com.ps2recomp.${gameIdRaw}"
         minSdk 29
         targetSdk 34
-        versionCode 3
+        versionCode 4
         versionName releaseTag
         resValue "string", "app_name", gameTitleRes
         resValue "string", "storage_folder", storageFolderRes
