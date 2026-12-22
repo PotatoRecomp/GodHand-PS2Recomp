@@ -277,6 +277,33 @@ static void drawPcStylesMenuRows() {
     for (int s = 0; s < 6; ++s) {
         ImGui::TextWrapped("%s: %s", kSetLabels[s], snap.equipped[s].c_str());
     }
+
+    ImGui::Spacing();
+    if (ImGui::Button("Save Global Presets")) {
+        gh_style_presets_save_global();
+    }
+    ImGui::SameLine();
+    if (!snap.hasGlobalFile) ImGui::BeginDisabled();
+    if (ImGui::Button("Load Global Presets")) {
+        gh_style_presets_load_global();
+    }
+    if (!snap.hasGlobalFile) ImGui::EndDisabled();
+    if (snap.hasGlobalFile) {
+        static constexpr char kLetters[5] = "SEXY";
+        std::string saved;
+        for (int i = 0; i < 4; ++i) {
+            if (snap.globalUsed & (1u << i)) {
+                if (!saved.empty()) saved += "/";
+                saved.push_back(kLetters[i]);
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%s on disk, survives New Game)", saved.empty() ? "default" : saved.c_str());
+    } else {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(no global file yet)");
+    }
+
     if (!snap.status.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.90f, 0.55f, 1.0f));
         ImGui::TextUnformatted(snap.status.c_str());

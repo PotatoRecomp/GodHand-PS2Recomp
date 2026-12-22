@@ -221,6 +221,9 @@ uint32_t g_frameTicks = 0u;
 
 std::atomic<int> g_moment{Elsewhere};
 std::atomic<int> g_request{0};
+std::atomic<int> g_globalReq{0};  // 1 = save to global file, 2 = load from global file
+std::atomic<bool> g_hasGlobalFile{false};
+std::atomic<uint8_t> g_globalUsed{0u};
 std::atomic<bool> g_numbered{false};
 std::atomic<bool> g_cycleSound{false};
 std::atomic<int> g_lastStyle{-1};
@@ -912,9 +915,79 @@ uint32_t turnMotionAddr(const uint8_t* ram, uint32_t gene) {
     return validPointer(motion, 8u) && std::memcmp(ram + motion, "mtb3", 4) == 0 ? motion : 0u;
 }
 
+std::filesystem::path globalPresetPath() {
+    return app::StorageDir() / "style_presets.bin";
+}
+
+bool readGlobalStore(Store& out) {
+    const std::filesystem::path path = globalPresetPath();
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return false;
+    const auto sz = in.tellg();
+    if (sz != static_cast<std::streamoff>(sizeof(Store))) return false;
+    in.seekg(0, std::ios::beg);
+    Store st{};
+    if (!in.read(reinterpret_cast<char*>(&st), sizeof(Store))) return false;
+    if (st.magic != kStoreMagic || st.version != kStoreVersion || st.checksum != checksumOf(st)) return false;
+    out = st;
+    return true;
+}
+
+bool writeGlobalStore(Store store) {
+    const std::filesystem::path dir = app::StorageDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::filesystem::path path = globalPresetPath();
+    const std::filesystem::path tmp = dir / "style_presets.bin.tmp";
+    store.magic = kStoreMagic;
+    store.version = kStoreVersion;
+    store.checksum = checksumOf(store);
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(&store), sizeof(Store));
+        out.flush();
+        if (!out.good()) return false;
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+        if (ec) {
+            std::filesystem::remove(tmp, ec);
+            return false;
+        }
+    }
+    return true;
+}
+
+void refreshGlobalFileMeta() {
+    Store st{};
+    if (readGlobalStore(st)) {
+        g_hasGlobalFile.store(true, std::memory_order_relaxed);
+        g_globalUsed.store(static_cast<uint8_t>(st.used & 0x0Fu), std::memory_order_relaxed);
+    } else {
+        g_hasGlobalFile.store(false, std::memory_order_relaxed);
+        g_globalUsed.store(0u, std::memory_order_relaxed);
+    }
+}
+
+std::string formatSlotList(uint8_t used) {
+    std::string out;
+    for (int i = 0; i < kStyles; ++i) {
+        if (used & (1u << i)) {
+            if (!out.empty()) out += "/";
+            out.push_back(kLetters[i]);
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 void gh_style_presets_init() {
+    refreshGlobalFileMeta();
     if (g_switchSfxLoaded) return;
     std::vector<uint8_t> raw;
 #ifdef PS2RECOMP_ANDROID
@@ -1019,6 +1092,8 @@ void refreshSnapshot(const uint8_t* ram, uint32_t data, bool now, const char* st
     next.valid = (data != 0u);
     next.enabled = gh_style_switching;
     next.signal = gh_style_signal;
+    next.hasGlobalFile = g_hasGlobalFile.load(std::memory_order_relaxed);
+    next.globalUsed = g_globalUsed.load(std::memory_order_relaxed);
     if (data != 0u) {
         Combo combos[kSets]{};
         readCombos(ram, data, combos);
@@ -1046,6 +1121,8 @@ GhStyleSnapshot gh_style_presets_snapshot() {
     GhStyleSnapshot out = g_snap;
     out.enabled = gh_style_switching;
     out.signal = gh_style_signal;
+    out.hasGlobalFile = g_hasGlobalFile.load(std::memory_order_relaxed);
+    out.globalUsed = g_globalUsed.load(std::memory_order_relaxed);
     return out;
 }
 
@@ -1056,6 +1133,14 @@ void gh_style_presets_select(int position) {
         app::Save();
     }
     g_request.store(position + 1, std::memory_order_relaxed);
+}
+
+void gh_style_presets_save_global() {
+    g_globalReq.store(1, std::memory_order_relaxed);
+}
+
+void gh_style_presets_load_global() {
+    g_globalReq.store(2, std::memory_order_relaxed);
 }
 
 void gh_style_presets_frame(ps2::CpuContext& ctx) {
@@ -1087,14 +1172,97 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
     s_everyBefore = everyNow;
 
     const int request = g_request.exchange(0, std::memory_order_relaxed);
+    const int globalReq = g_globalReq.exchange(0, std::memory_order_relaxed);
     Store store{};
     bool converted = false;
     if (data) readStore(ram, data, store, &converted);
     if (converted) writeStore(ram, data, store);
 
-    if (!enabled) {
+    char statusBuf[128] = "";
+    if (globalReq == 1) {
+        if (!data) {
+            std::snprintf(statusBuf, sizeof(statusBuf), "No save data in memory yet.");
+        } else {
+            Store toSave = store;
+            if (toSave.active < kStyles && (toSave.used & (1u << toSave.active))) {
+                readCombos(ram, data, toSave.styles[toSave.active]);
+            } else {
+                readCombos(ram, data, toSave.none);
+                toSave.flags = static_cast<uint8_t>(toSave.flags | kNoneKept);
+            }
+            if (writeGlobalStore(toSave)) {
+                refreshGlobalFileMeta();
+                const std::string slots = formatSlotList(toSave.used);
+                if (!slots.empty())
+                    std::snprintf(statusBuf, sizeof(statusBuf), "Saved global presets (%s).", slots.c_str());
+                else
+                    std::snprintf(statusBuf, sizeof(statusBuf), "Saved global moveset (no S/E/X/Y slots yet).");
+                LOGR("styles: saved global presets to %s (used=0x%X)", globalPresetPath().string().c_str(),
+                     static_cast<unsigned>(toSave.used));
+            } else {
+                std::snprintf(statusBuf, sizeof(statusBuf), "Failed to save global presets.");
+                LOGR("styles: failed to write %s", globalPresetPath().string().c_str());
+            }
+        }
+    } else if (globalReq == 2) {
+        if (!data) {
+            std::snprintf(statusBuf, sizeof(statusBuf), "No save data in memory yet.");
+        } else {
+            Store loaded{};
+            if (!readGlobalStore(loaded)) {
+                refreshGlobalFileMeta();
+                std::snprintf(statusBuf, sizeof(statusBuf), "No global preset file found.");
+            } else {
+                if ((store.flags & kNoneKept) == 0u) {
+                    readCombos(ram, data, store.none);
+                    store.flags = static_cast<uint8_t>(store.flags | kNoneKept);
+                }
+                store.used = static_cast<uint8_t>(loaded.used & 0x0Fu);
+                std::memcpy(store.styles, loaded.styles, sizeof(store.styles));
+                int skipped = 0;
+                if (!everyNow && store.used) skipped = stripStyles(ram, data, store);
+                int targetSlot = -1;
+                if (loaded.active < kStyles && (store.used & (1u << loaded.active))) {
+                    targetSlot = loaded.active;
+                } else {
+                    for (int i = 0; i < kStyles; ++i) {
+                        if (store.used & (1u << i)) {
+                            targetSlot = i;
+                            break;
+                        }
+                    }
+                }
+                if (targetSlot >= 0) {
+                    if (!gh_style_switching) {
+                        gh_style_switching = true;
+                        app::Save();
+                    }
+                    loadStyle(ram, data, store.styles[targetSlot]);
+                    store.active = static_cast<uint8_t>(targetSlot);
+                    g_lastStyle.store(targetSlot, std::memory_order_relaxed);
+                    g_lastActionMs.store(steadyMs(), std::memory_order_relaxed);
+                } else if (loaded.flags & kNoneKept) {
+                    skipped += loadStyle(ram, data, loaded.none);
+                    store.active = kNoStyle;
+                }
+                writeStore(ram, data, store);
+                const std::string slots = formatSlotList(store.used);
+                if (!slots.empty() && skipped > 0)
+                    std::snprintf(statusBuf, sizeof(statusBuf), "Loaded global (%s), %d locked move(s) skipped.",
+                                  slots.c_str(), skipped);
+                else if (!slots.empty())
+                    std::snprintf(statusBuf, sizeof(statusBuf), "Loaded global presets (%s).", slots.c_str());
+                else
+                    std::snprintf(statusBuf, sizeof(statusBuf), "Loaded global moveset.");
+                LOGR("styles: loaded global presets from %s (used=0x%X, active=%d, skipped=%d)",
+                     globalPresetPath().string().c_str(), static_cast<unsigned>(store.used), targetSlot, skipped);
+            }
+        }
+    }
+
+    if (!enabled && globalReq != 2) {
         if (data && store.active < kStyles) parkStyle(ram, data, store);
-        refreshSnapshot(ram, data, request != 0);
+        refreshSnapshot(ram, data, request != 0 || globalReq != 0, statusBuf[0] ? statusBuf : nullptr);
         return;
     }
     if (data && store.active >= kStyles && (store.flags & kParkedMask)) unparkStyle(ram, data, store);
@@ -1103,19 +1271,19 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
     }
 
     const bool wazaOpen = data && subScreenOpen && static_cast<int32_t>(rd32(ram, subScr + kSubScrKind)) == kTechniquesKind;
-    static bool s_wazaWas = false;
+    static bool s_subScreenWas = false;
     const int on = store.active < kStyles && (store.used & (1u << store.active)) ? store.active : -1;
     if (on >= 0 && !equipped(ram, data, store.styles[on])) {
-        if (wazaOpen && s_wazaWas) {
+        if (subScreenOpen && s_subScreenWas) {
+            // Player edited/equipped moves in Pause->Techniques or Shop/Map sub-screen: persist into active style.
             readCombos(ram, data, store.styles[on]);
             writeStore(ram, data, store);
         } else if (wazaOpen || moment == Play) {
             loadStyle(ram, data, store.styles[on]);
         }
     }
-    s_wazaWas = wazaOpen;
+    s_subScreenWas = subScreenOpen;
 
-    char statusBuf[128] = "";
     if (request != 0 && data) {
         const int at = on + 1;
         int to = -1;
@@ -1178,7 +1346,7 @@ void gh_style_presets_frame(ps2::CpuContext& ctx) {
     } else if (request != 0 && !data) {
         std::snprintf(statusBuf, sizeof(statusBuf), "No save data in memory yet.");
     }
-    refreshSnapshot(ram, data, request != 0, statusBuf[0] ? statusBuf : nullptr);
+    refreshSnapshot(ram, data, request != 0 || globalReq != 0, statusBuf[0] ? statusBuf : nullptr);
 }
 
 void gh_style_pose_apply(ps2::CpuContext& ctx) {
@@ -1340,10 +1508,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nat
     JNIEnv* env, jclass) {
     const GhStyleSnapshot snap = gh_style_presets_snapshot();
     jclass strCls = env->FindClass("java/lang/String");
-    jobjectArray arr = env->NewObjectArray(16, strCls, nullptr);
+    jobjectArray arr = env->NewObjectArray(18, strCls, nullptr);
     const std::string activeStr = std::to_string(snap.active);
     const std::string usedStr = std::to_string(static_cast<unsigned>(snap.used));
-    const char* fields[16] = {
+    const std::string globalUsedStr = std::to_string(static_cast<unsigned>(snap.globalUsed));
+    const char* fields[18] = {
         snap.valid ? "1" : "0",
         snap.enabled ? "1" : "0",
         snap.signal ? "1" : "0",
@@ -1360,8 +1529,10 @@ JNIEXPORT jobjectArray JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nat
         snap.styleChain[1].c_str(),
         snap.styleChain[2].c_str(),
         snap.styleChain[3].c_str(),
+        snap.hasGlobalFile ? "1" : "0",
+        globalUsedStr.c_str(),
     };
-    for (jsize i = 0; i < 16; ++i) {
+    for (jsize i = 0; i < 18; ++i) {
         jstring s = env->NewStringUTF(fields[i] ? fields[i] : "");
         env->SetObjectArrayElement(arr, i, s);
         env->DeleteLocalRef(s);
@@ -1373,6 +1544,16 @@ JNIEXPORT jobjectArray JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nat
 JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeSelectStyle(
     JNIEnv*, jclass, jint position) {
     gh_style_presets_select(static_cast<int>(position));
+}
+
+JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeSaveGlobalStyles(
+    JNIEnv*, jclass) {
+    gh_style_presets_save_global();
+}
+
+JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeLoadGlobalStyles(
+    JNIEnv*, jclass) {
+    gh_style_presets_load_global();
 }
 
 JNIEXPORT void JNICALL Java_com_ps2recomp_android_GameMenuExtensions_nativeSetStyleFlags(

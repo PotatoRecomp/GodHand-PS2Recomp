@@ -14,6 +14,8 @@ public final class GameMenuExtensions {
     private static native String[] nativeGetStyleState();
     private static native void nativeSelectStyle(int position);
     private static native void nativeSetStyleFlags(boolean enabled, boolean signal);
+    private static native void nativeSaveGlobalStyles();
+    private static native void nativeLoadGlobalStyles();
 
     private static final String URL_DONATE = "https://sociabuzz.com/chizuui/tribe";
     private static final String URL_DISCORD = "https://discord.gg/QUMGWeJDbr";
@@ -58,6 +60,8 @@ public final class GameMenuExtensions {
         private boolean signal = true;
         private int active = -1;
         private int usedMask = 0;
+        private boolean hasGlobalFile = false;
+        private int globalUsedMask = 0;
         private String status = "";
         private final String[] equipped = new String[6];
         private final String[] styleChains = new String[4];
@@ -85,7 +89,23 @@ public final class GameMenuExtensions {
                 status = raw[5] != null ? raw[5] : "";
                 for (int i = 0; i < 6; i++) equipped[i] = raw[6 + i] != null ? raw[6 + i] : "";
                 for (int i = 0; i < 4; i++) styleChains[i] = raw[12 + i] != null ? raw[12 + i] : "";
+                if (raw.length >= 18) {
+                    hasGlobalFile = "1".equals(raw[16]);
+                    try { globalUsedMask = Integer.parseInt(raw[17]); } catch (Throwable ignored) { globalUsedMask = 0; }
+                }
             } catch (Throwable ignored) {}
+        }
+
+        private static String formatSlots(int mask) {
+            final char[] letters = {'S', 'E', 'X', 'Y'};
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 4; i++) {
+                if ((mask & (1 << i)) != 0) {
+                    if (sb.length() > 0) sb.append('/');
+                    sb.append(letters[i]);
+                }
+            }
+            return sb.length() > 0 ? sb.toString() : "Default";
         }
 
         @Override
@@ -171,6 +191,66 @@ public final class GameMenuExtensions {
                     menu.rebuildContent();
                 });
                 card.addView(btn, new LinearLayout.LayoutParams(menu.dp(84), menu.dp(32)));
+            }
+
+            menu.addSectionHeader("Global Presets (Survives New Game)");
+            {
+                LinearLayout saveCard = menu.makeCardRow();
+                LinearLayout col = new LinearLayout(menu.getActivity());
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView title = menu.makeText("Save S/E/X/Y to Global File", 14, SettingsMenu.TEXT_PRIMARY, true);
+                col.addView(title);
+                String saveSub = hasGlobalFile
+                        ? ("Saved on disk: " + formatSlots(globalUsedMask) + " (style_presets.bin)")
+                        : "Save current styles so they stay available in New Game";
+                TextView sub = menu.makeText(saveSub, 11.5f, SettingsMenu.TEXT_MUTED, false);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                slp.topMargin = menu.dp(2);
+                col.addView(sub, slp);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                clp.rightMargin = menu.dp(10);
+                saveCard.addView(col, clp);
+                TextView saveBtn = menu.makeActionButton("SAVE", true, v -> {
+                    nativeSaveGlobalStyles();
+                    hasGlobalFile = true;
+                    globalUsedMask = usedMask;
+                    UiDialog.showToast(menu.getActivity(), "Global presets save queued (applies on resume)", false);
+                    menu.rebuildContent();
+                });
+                saveCard.addView(saveBtn, new LinearLayout.LayoutParams(menu.dp(84), menu.dp(32)));
+            }
+            {
+                LinearLayout loadCard = menu.makeCardRow();
+                LinearLayout col = new LinearLayout(menu.getActivity());
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView title = menu.makeText("Load Global Presets", 14, SettingsMenu.TEXT_PRIMARY, true);
+                col.addView(title);
+                String loadSub = hasGlobalFile
+                        ? ("Restore " + formatSlots(globalUsedMask) + " into this save (locked moves skipped)")
+                        : "No global preset saved yet";
+                TextView sub = menu.makeText(loadSub, 11.5f, SettingsMenu.TEXT_MUTED, false);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                slp.topMargin = menu.dp(2);
+                col.addView(sub, slp);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                clp.rightMargin = menu.dp(10);
+                loadCard.addView(col, clp);
+                TextView loadBtn = menu.makeActionButton("LOAD", false, v -> {
+                    if (!hasGlobalFile) {
+                        UiDialog.showToast(menu.getActivity(), "No global preset saved yet — tap SAVE first", false);
+                        return;
+                    }
+                    if (!enabled) {
+                        enabled = true;
+                        nativeSetStyleFlags(true, signal);
+                    }
+                    nativeLoadGlobalStyles();
+                    UiDialog.showToast(menu.getActivity(), "Global presets load queued (applies on resume)", false);
+                    menu.rebuildContent();
+                });
+                loadCard.addView(loadBtn, new LinearLayout.LayoutParams(menu.dp(84), menu.dp(32)));
             }
 
             menu.addSectionHeader("Equipped Moves");
