@@ -17,6 +17,7 @@
 #include "../gameplay/audio_mixer.h"
 #include "../gameplay/bone_tweaks.h"
 #include "../gameplay/buck_breaker.h"
+#include "../gameplay/button_prompts.h"
 #include "../gameplay/game_options.h"
 #include "../gameplay/modern_controls.h"
 #include "../gameplay/npc_poses.h"
@@ -332,14 +333,16 @@ const app::GameInfo app::kGame = {
         {"cheat_enemies_no_death", &cheats::kList[3].on, nullptr},
         {"cheat_instant_dizzy", &cheats::kList[4].on, nullptr},
         {"cheat_free_god_hand", &cheats::kList[5].on, nullptr},
-        {"cheat_all_reels", &cheats::kList[6].on, nullptr},
-        {"cheat_all_techniques", &cheats::kList[7].on, nullptr},
-        {"cheat_max_gold", &cheats::kList[8].on, nullptr},
-        {"cheat_max_health_tension", &cheats::kList[9].on, nullptr},
-        {"cheat_max_combo", &cheats::kList[10].on, nullptr},
-        {"cheat_double_god_hand", &cheats::kList[11].on, nullptr},
+        {"cheat_unlimited_orbs", &cheats::kList[6].on, nullptr},
+        {"cheat_all_reels", &cheats::kList[7].on, nullptr},
+        {"cheat_all_techniques", &cheats::kList[8].on, nullptr},
+        {"cheat_max_gold", &cheats::kList[9].on, nullptr},
+        {"cheat_max_health_tension", &cheats::kList[10].on, nullptr},
+        {"cheat_max_combo", &cheats::kList[11].on, nullptr},
+        {"cheat_double_god_hand", &cheats::kList[12].on, nullptr},
         {"cheat_costume", nullptr, &cheats::g_costume},
         {"cheat_roulette_timer", nullptr, &cheats::g_roulette_timer},
+        {"button_prompts", nullptr, &gh_button_prompts},
     },
     .load = app::keys::Load,
     .save = app::keys::Save,
@@ -404,12 +407,13 @@ const app::GameInfo app::kGame = {
         {"cheat_enemies_no_death", "Enemies Can't Die", "CHEATS", &cheats::kList[3].on, false},
         {"cheat_instant_dizzy", "Instant Dizzy", "CHEATS", &cheats::kList[4].on, false},
         {"cheat_free_god_hand", "Free God Hand", "CHEATS", &cheats::kList[5].on, false},
-        {"cheat_all_reels", "All Roulette Reels", "CHEATS", &cheats::kList[6].on, false},
-        {"cheat_all_techniques", "All Techniques", "CHEATS", &cheats::kList[7].on, false},
-        {"cheat_max_gold", "Max Gold", "CHEATS", &cheats::kList[8].on, false},
-        {"cheat_max_health_tension", "Max Health/Tension", "CHEATS", &cheats::kList[9].on, false},
-        {"cheat_max_combo", "Max Combo", "CHEATS", &cheats::kList[10].on, false},
-        {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[11].on, false},
+        {"cheat_unlimited_orbs", "Unlimited Roulette Orbs", "CHEATS", &cheats::kList[6].on, false},
+        {"cheat_all_reels", "All Roulette Reels", "CHEATS", &cheats::kList[7].on, false},
+        {"cheat_all_techniques", "All Techniques", "CHEATS", &cheats::kList[8].on, false},
+        {"cheat_max_gold", "Max Gold", "CHEATS", &cheats::kList[9].on, false},
+        {"cheat_max_health_tension", "Max Health/Tension", "CHEATS", &cheats::kList[10].on, false},
+        {"cheat_max_combo", "Max Combo", "CHEATS", &cheats::kList[11].on, false},
+        {"cheat_double_god_hand", "Double God Hand", "CHEATS", &cheats::kList[12].on, false},
     },
     .choices = {
         {"control_style", "Control Style", "CONTROLS", &gh_control_style, 0, {"Classic Brawler", "Modern Rambler", "Strafing Tiger"}},
@@ -417,6 +421,7 @@ const app::GameInfo app::kGame = {
         {"camera_preset", "Camera Preset", "CONTROLS", &gh_camera_preset, 0, {"PS2", "Wider", "Widest", "Action", "Custom"}},
         {"menu_buttons", "Menu Controls", "CONTROLS", &gh_menu_buttons, 0, {"Classic", "Western", "Japanese"}},
         {"smoke_effects", "Smoke & Dust", "GRAPHICS", &gh_smoke_effects, 0, {"Full", "Reduced", "Off"}},
+        {"button_prompts", "Button Prompts", "INTERFACE", &gh_button_prompts, 0, {"Auto", "PlayStation", "Xbox", "Keyboard"}},
         {"cheat_costume", "Costume", "CHEATS", &cheats::g_costume, 0, {"Default", "Original", "Devil Hand", "Karate", "Carnival"}},
         {"cheat_roulette_timer", "Roulette Timer", "CHEATS", &cheats::g_roulette_timer, 0, {"Default", "2x", "3x", "Unlimited"}},
     },

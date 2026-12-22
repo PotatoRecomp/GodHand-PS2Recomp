@@ -10,6 +10,7 @@
 #include "audio_mixer.h"
 #include "bone_tweaks.h"
 #include "buck_breaker.h"
+#include "button_prompts.h"
 #include "deadzone.h"
 #include "modern_controls.h"
 #include "npc_poses.h"
@@ -23,6 +24,9 @@
 #include "../fps60/fps60.h"
 #include "core/input.h"
 #include "core/log.h"
+#ifdef PS2RECOMP_ANDROID
+#include "android/touch.h"
+#endif
 #include "cpu/ee_abi.h"
 
 #include <algorithm>
@@ -353,6 +357,11 @@ void gh_game_options_frame(ps2::CpuContext& ctx) {
     gh_bone_tweaks::frame(ctx.rdram);
     gh_strafing_tiger_frame(ctx);
     gh_radar_glow_frame(ctx.rdram);
+    gh_button_prompts_frame(ctx);
+#ifdef PS2RECOMP_ANDROID
+    // Bit 0x20000000 at 0x00747A84 (GameWork +0x5E4) is set during in-game event/cutscene playback.
+    touch::SetCutsceneActive((rd32(ctx.rdram, 0x00747A84u) & 0x20000000u) != 0u);
+#endif
 }
 
 void gh_punter_plate_apply(uint8_t* rdram, uint32_t listAddr, uint32_t count) {

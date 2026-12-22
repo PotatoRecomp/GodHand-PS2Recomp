@@ -22,6 +22,7 @@ Cheat kList[] = {
     {"CheatEnemiesNoDeath", "cheat_enemies_no_death", false},
     {"CheatInstantDizzy", "cheat_instant_dizzy", false},
     {"CheatFreeGodHand", "cheat_free_god_hand", false},
+    {"CheatUnlimitedOrbs", "cheat_unlimited_orbs", false},
     {"CheatAllReels", "cheat_all_reels", false},
     {"CheatAllTechniques", "cheat_all_techniques", false},
     {"CheatMaxGold", "cheat_max_gold", false},
@@ -42,7 +43,7 @@ Cheat* find(const char* id) {
 
 namespace {
 using cheats::kList;
-enum { kGod, kInvincible, kOneHit, kNoDeath, kDizzy, kFreeGh, kReels, kTechniques, kGold, kHpTp, kCombo, kDoubleGh };
+enum { kGod, kInvincible, kOneHit, kNoDeath, kDizzy, kFreeGh, kUnlimitedOrbs, kReels, kTechniques, kGold, kHpTp, kCombo, kDoubleGh };
 bool on(int i) { return kList[i].on; }
 
 constexpr uint32_t kPlayerObj = 0x747A94;            // GameWork +0x5F4
@@ -83,6 +84,15 @@ EE_MID_HOOK(gh_cheat_frame) {
     if (on(kGod) && inRam(player, 0x700)) {
         const int16_t max = rd<int16_t>(ram, player + kHpMax), hp = rd<int16_t>(ram, player + kHp);
         if (max > 0 && hp > 0 && hp < max) wr(ram, player + kHp, max);
+    }
+    if (on(kUnlimitedOrbs)) {
+        const uint32_t saveData = rd<uint32_t>(ram, kCoreSave);
+        if (inRam(saveData, 0x160u)) {
+            const uint8_t maxOrbs = std::min<uint8_t>(rd<uint8_t>(ram, saveData + 0x156u), 6u);
+            for (uint32_t i = 0; i < maxOrbs; ++i) {
+                wr<uint8_t>(ram, saveData + 0xA8u + i, 1u);
+            }
+        }
     }
     if (on(kOneHit) || on(kNoDeath)) {
         uint32_t slot = rd<uint32_t>(ram, kEnemyList);

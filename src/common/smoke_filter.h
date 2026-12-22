@@ -111,12 +111,13 @@ constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info, uint32_
         return true;
     }
 
-    // Demon Spawn (EST[58]) spawns dense additive flame/smoke clouds (blend=1, tex_id=0/52) that bypass
-    // non-additive smoke filtering. Only thin them during an active particle burst (>32 particles/frame)
-    // so sparse additive sprites like the sky sun/lens-flare never flicker.
-    if (isAdditiveSmokeCloud(info) && burst_count > 32u) {
+    // Demon Spawn (EST[58]) spawns dense additive flame/smoke clouds (120-250+ particles/frame) that bypass
+    // non-additive smoke filtering. Only thin them during a large burst (>96 Reduced / >64 Off) so normal
+    // torches/braziers, sky sun/lens-flare, and roulette firecrackers never flicker or disappear.
+    const uint32_t add_limit = (mode >= 2u) ? 64u : 96u;
+    if (isAdditiveSmokeCloud(info) && burst_count > add_limit) {
         if (mode >= 2u) {
-            return (info.slot_index & 3u) != 0u; // Off: keep 25% of additive flame clouds during bursts
+            return (info.slot_index & 3u) != 0u; // Off: keep 25% of additive flame clouds during heavy bursts
         }
         return (info.slot_index & 1u) != 0u;     // Reduced: keep 50%
     }
@@ -130,9 +131,9 @@ constexpr bool shouldSkipEspDraw(uint32_t mode, const EspDrawInfo& info, uint32_
     }
 
     // Heavy particle-storm limiter (e.g. Demon Spawn EST[58] 33-emitter bursts): once a frame already
-    // drew >64 (Reduced) or >32 (Off) billboard/ribbon particles, deterministically thin excess by 50%.
+    // drew >128 (Reduced) or >80 (Off) billboard/ribbon particles, deterministically thin excess by 50%.
     if (isSmokeCandidateClass(info.esp_id)) {
-        const uint32_t limit = (mode >= 2u) ? 32u : 64u;
+        const uint32_t limit = (mode >= 2u) ? 80u : 128u;
         if (burst_count > limit && (info.slot_index & 1u) != 0u) {
             return true;
         }

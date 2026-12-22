@@ -184,6 +184,12 @@ void gh_modern_pad_filter(input::Pad& p) {
         return;
     }
 
+    // If Auto Brawl was turned off after auto-entering brawl mode, release the auto-entered state immediately.
+    if (!autoOn() && g_classicByAuto.load(std::memory_order_relaxed)) {
+        g_classicByAuto.store(false, std::memory_order_relaxed);
+        g_classicChoice.store(false, std::memory_order_relaxed);
+    }
+
     // Pull latest Auto Brawl state from EE thread into switch machine.
     g_sw.classicChoice = g_classicChoice.load(std::memory_order_relaxed);
     g_sw.classicByAuto = g_classicByAuto.load(std::memory_order_relaxed);
