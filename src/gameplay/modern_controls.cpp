@@ -178,6 +178,12 @@ void gh_modern_pad_filter(input::Pad& p) {
     gh_strafing_tiger_clear_slide();
     gh_strafing_tiger_set_enabled(tigerOn());
     if (!modernOn()) {
+        g_classicChoice.store(false, std::memory_order_relaxed);
+        g_classicByAuto.store(false, std::memory_order_relaxed);
+        g_holdL1.store(false, std::memory_order_relaxed);
+        g_sw.classicChoice = false;
+        g_sw.classicByAuto = false;
+        g_sw.holdL1Brawl = false;
         g_stickX.store(0.0f, std::memory_order_relaxed);
         g_stickY.store(0.0f, std::memory_order_relaxed);
         g_moving.store(false, std::memory_order_relaxed);
@@ -337,6 +343,12 @@ void gh_modern_note_camera(const uint8_t* rdram, bool battle, bool gameCamera) {
     g_gameCamera.store(gameCamera || jukeboxOpen || rouletteUp(rdram), std::memory_order_relaxed);
     g_controlsOff.store((ram32(rdram, kControlWord) & kControlsOffBits) != 0u, std::memory_order_relaxed);
     g_lastCameraMs.store(now, std::memory_order_relaxed);
+
+    // If Auto Brawl was turned off after auto-entering brawl mode, release on EE thread too.
+    if (!autoOn() && g_classicByAuto.load(std::memory_order_relaxed)) {
+        g_classicChoice.store(false, std::memory_order_relaxed);
+        g_classicByAuto.store(false, std::memory_order_relaxed);
+    }
 
     // Hold to Brawl + Auto Brawl: exits brawl automatically once battle camera is off
     // and no live enemy has been within 3 m for 1.5 s.
