@@ -105,8 +105,8 @@ EE_MID_HOOK(gh_cheat_frame) {
             if (kind < 0x200 || kind >= 0x280 || hp <= 0 || rd<int32_t>(ram, em + 0x250) < 0) continue;
             if (on(kOneHit)) {
                 if (hp > 1) wr<int16_t>(ram, em + kHp, 1);  // dies of the next hit
-            } else if (max > 0 && hp <= max / 4) {
-                wr(ram, em + kHp, max);  // bars move, nobody dies
+            } else if (max > 0 && hp < max) {
+                wr(ram, em + kHp, max);  // keep enemy HP full
             }
         }
     }
@@ -142,8 +142,10 @@ EE_MID_HOOK(gh_cheat_enemy_damage) {
     gh_modern_note_contact();
     if (on(kOneHit))
         wr<int16_t>(ctx.rdram, obj + kHp, 0);
-    else if (on(kNoDeath) && rd<int16_t>(ctx.rdram, obj + kHp) < 1)
-        wr<int16_t>(ctx.rdram, obj + kHp, 1);
+    else if (on(kNoDeath)) {
+        const int16_t max = rd<int16_t>(ctx.rdram, obj + kHpMax);
+        wr<int16_t>(ctx.rdram, obj + kHp, max > 0 ? max : 1);
+    }
 }
 
 // The enemies' add-stun func_0028ED28, before the clamp reads +0x5B4 ($a0 = the enemy, $a1 = stun): the gauge full.
